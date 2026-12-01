@@ -357,7 +357,7 @@ body {
 .navrail-item:focus-visible::after,
 .navrail-rate:hover::after { opacity: 1; }
 
-/* 作業台の札の、止まっているものの数。**面は --hot、字は地の色**（6.88:1）。
+/* 作業台の札の、止まっているものの数。**面は --hot、字は地の色**（7.09:1）。
    数字は飾り（aria-hidden）で、件数は札の aria-label が言う。
    丸め（--r-pill）は押せる札の一部だから使える（ピル型は押せるものだけの形） */
 .navrail-badge {
