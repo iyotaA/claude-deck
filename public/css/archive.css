@@ -281,7 +281,7 @@
 }
 
 /* 選んだカード（面 --bg-hi。list.css の `.card[aria-current]`）では、区切り線を1段濃くする。
-   素の --border（#2C2A3B）は --bg-hi（#2A2839）とほぼ同じ明るさで、選んだカードだけ線が消えて
+   素の --border（#292929）は --bg-hi（#282828）とほぼ同じ明るさで、選んだカードだけ線が消えて
    数値の格子が「別の段」に見えなくなる（実測）。濃くするのは選んだカードの枠と同じ --border-strong */
 .card[aria-current="true"] .card-stats { border-top-color: var(--border-strong); }
 
