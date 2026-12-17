@@ -52,7 +52,7 @@ test('AskUserQuestion が結果待ちなら、status が busy で追記が直近
   });
   assert.equal(s.kind, 'needs-answer');
   assert.equal(s.confident, true);
-  assert.deepEqual(s.waitingFor, { id: 'q1', tool: 'AskUserQuestion', detail: 'どっちにする？' });
+  assert.deepEqual(s.waitingFor, { id: 'q1', tool: 'AskUserQuestion', detail: 'どっちにする？', risk: null });
 });
 
 test('ExitPlanMode が結果待ちならプラン承認待ち', () => {
@@ -64,7 +64,7 @@ test('ExitPlanMode が結果待ちならプラン承認待ち', () => {
   assert.equal(s.kind, 'needs-plan-approval');
   assert.equal(s.confident, true);
   // 入力は {plan} だけ。既定の枝では拾えず、ここが長らく null になっていた
-  assert.deepEqual(s.waitingFor, { id: 'p1', tool: 'ExitPlanMode', detail: '# 手順 1. やる' });
+  assert.deepEqual(s.waitingFor, { id: 'p1', tool: 'ExitPlanMode', detail: '# 手順 1. やる', risk: null });
 });
 
 test('プラン本文が無くてもプラン承認待ちは成り立つ', () => {
@@ -76,7 +76,7 @@ test('プラン本文が無くてもプラン承認待ちは成り立つ', () =>
     now: nowAfter(200),
   });
   assert.equal(s.kind, 'needs-plan-approval');
-  assert.deepEqual(s.waitingFor, { id: 'p1', tool: 'ExitPlanMode', detail: null });
+  assert.deepEqual(s.waitingFor, { id: 'p1', tool: 'ExitPlanMode', detail: null, risk: null });
 });
 
 test('waitingFor は tool_use の id を持ち回す', () => {
@@ -119,12 +119,12 @@ test('登録簿が待ち系 ＋ 追記停止 ＋ 結果待ちあり → 承認�
   assert.equal(s.confident, true);
   assert.match(s.reason, /status が idle/);
   // 待っている中身は description を優先して出す。command より人が読んで分かりやすいため
-  assert.deepEqual(s.waitingFor, { id: 't1', tool: 'Bash', detail: 'テストを走らせる' });
+  assert.deepEqual(s.waitingFor, { id: 't1', tool: 'Bash', detail: 'テストを走らせる', risk: null });
 });
 
-test('登録簿が待ち系 ＋ 追記停止 ＋ 結果待ちなし → 返信待ち', () => {
+test('登録簿が idle ＋ 追記停止 ＋ 結果待ちなし → 返信待ち', () => {
   const s = deriveState({
-    registry: reg({ status: 'waiting' }),
+    registry: reg({ status: 'idle' }),
     tail: tail([prompt('やって'), say('やったよ', { ms: 100 })]),
     now: nowAfter(5000),
   });
@@ -151,7 +151,7 @@ test('結果待ちのまま APPROVAL_MS を超えたら承認待ち', () => {
   });
   assert.equal(s.kind, 'needs-approval');
   assert.equal(s.confident, true);
-  assert.deepEqual(s.waitingFor, { id: 't1', tool: 'Edit', detail: 'C:\\work\\a.mjs' });
+  assert.deepEqual(s.waitingFor, { id: 't1', tool: 'Edit', detail: 'C:\\work\\a.mjs', risk: null });
 });
 
 test('結果待ちでも APPROVAL_MS 未満なら実行中（長く走る Bash と区別する）', () => {
@@ -417,7 +417,7 @@ test('Skill の結果待ちは スキル名と引数を出す', () => {
     tail: tail([call('Skill', { skill: 'pr-review', args: '1234' }, { id: 't1' })]),
     now: nowAfter(5000),
   });
-  assert.deepEqual(s.waitingFor, { id: 't1', tool: 'Skill', detail: 'pr-review (1234)' });
+  assert.deepEqual(s.waitingFor, { id: 't1', tool: 'Skill', detail: 'pr-review (1234)', risk: null });
 });
 
 test('返しうる状態はすべてラベルと並び順と急ぎの区別を持っている', () => {
@@ -537,4 +537,158 @@ test('錨が取れない形でも落ちない', () => {
   });
   // 取れなかったものを空文字などで埋めない。無いものは null
   assert.equal(s.anchorId, null);
+});
+
+// --- 段1（実測 claude 2.1.352）: waiting で待っている操作が無い＝質問を開いている ---
+
+/** 実測した末尾のメタ行（どれも uuid 無し）。 */
+const metaTail = () => ['last-prompt', 'ai-title', 'mode', 'permission-mode', 'session-owner',
+  'atis-latch', 'bridge-session', 'api-request-route'].map((type) => ({ type }));
+
+test('waiting ＋ 待っている操作が無い → 質問待ち（確信なし。質問か許可のダイアログ）', () => {
+  const s = deriveState({
+    registry: reg({ status: 'waiting' }),
+    tail: tail([prompt('やって'), say('聞くね', { ms: 100 })]),
+    now: nowAfter(5000),
+  });
+  assert.equal(s.kind, 'needs-answer');
+  // 実測したのは AskUserQuestion だけ。MCP の問い合わせなど他の waiting も同じ形になりうる
+  assert.equal(s.confident, false);
+  assert.equal(s.byStatus, true);
+  assert.equal(isBlocking(s.kind), true);
+  assert.equal(s.waitingFor, null);
+  assert.match(s.reason, /waiting/);
+  assert.match(s.reason, /質問か許可のダイアログ/);
+});
+
+test('waiting ＋ plan モード ＋ 待っている操作が無い → プラン承認待ち（確信なし）', () => {
+  const s = deriveState({
+    registry: reg({ status: 'waiting' }),
+    tail: tail([prompt('やって'), say('計画だよ', { ms: 100 })]),
+    now: nowAfter(5000),
+    permissionMode: 'plan',
+  });
+  assert.equal(s.kind, 'needs-plan-approval');
+  assert.equal(s.confident, false);
+  assert.match(s.reason, /プランの承認か質問/);
+});
+
+test('質問待ちの reason に経過秒を入れない', () => {
+  const r = (ms) => deriveState({
+    registry: reg({ status: 'waiting' }),
+    tail: tail([say('聞くね')]),
+    now: nowAfter(ms),
+  }).reason;
+  assert.equal(r(5000), r(500_000));
+});
+
+test('waiting でも追記が直近なら質問待ちにしない（静かになるまで待つ）', () => {
+  const s = deriveState({
+    registry: reg({ status: 'waiting' }),
+    tail: tail([say('えーと', { ms: 0 })]),
+    now: nowAfter(100),
+  });
+  assert.notEqual(s.kind, 'needs-answer');
+});
+
+test('idle は今までどおり返信待ち。未測定の語（waiting_for_input）も返信待ちのまま', () => {
+  for (const status of ['idle', 'waiting_for_input', 'needs_input', 'ready']) {
+    const s = deriveState({
+      registry: reg({ status }),
+      tail: tail([prompt('やって'), say('やったよ', { ms: 100 })]),
+      now: nowAfter(5000),
+    });
+    assert.equal(s.kind, 'awaiting-reply', status);
+    assert.match(s.reason, new RegExp(status));
+  }
+});
+
+test('waiting ＋ 待っている操作がある → 今までどおり承認待ち', () => {
+  const s = deriveState({
+    registry: reg({ status: 'waiting' }),
+    tail: tail([call('Bash', { command: 'git push' }, { id: 't1' })]),
+    now: nowAfter(5000),
+  });
+  assert.equal(s.kind, 'needs-approval');
+});
+
+// --- 段1: 末尾が uuid の無いメタ行でも錨と返信待ちが外れない ---
+
+test('末尾にメタ行が続いても、錨は uuid を持つ最後の行', () => {
+  const s = deriveState({
+    registry: reg({ status: 'idle' }),
+    tail: tail([prompt('やって'), say('おわり', { ms: 100, uuid: 'last-real' }), ...metaTail()]),
+    now: nowAfter(60_000),
+  });
+  assert.equal(s.kind, 'awaiting-reply');
+  assert.equal(s.anchorId, 'last-real');
+});
+
+test('末尾がメタ行でも、直前が assistant の発言なら確信ありの返信待ち', () => {
+  const s = deriveState({
+    registry: reg({ status: 'thinking' }),
+    tail: tail([prompt('やって'), say('やったよ', { ms: 100 }), ...metaTail()], { mtimeMs: T0 + 100 }),
+    now: nowAfter(QUIET_MS + 1000),
+  });
+  assert.equal(s.kind, 'awaiting-reply');
+  assert.equal(s.confident, true);
+  assert.match(s.reason, /応答を返し終えて/);
+});
+
+test('2回目の返信待ちは錨が変わる（通知の鍵が fallback に倒れない）', () => {
+  const first = [prompt('1'), say('a', { ms: 10, uuid: 'a1' }), ...metaTail()];
+  const second = [...first, prompt('2', { ms: 20 }), say('b', { ms: 30, uuid: 'a2' }), ...metaTail()];
+  const anchor = (entries) => deriveState({
+    registry: reg({ status: 'idle' }), tail: tail(entries), now: nowAfter(60_000),
+  }).anchorId;
+  assert.equal(anchor(first), 'a1');
+  assert.equal(anchor(second), 'a2');
+});
+
+test('uuid を持つ行が1つも無ければ錨は null（不明を 0 や空文字にしない）', () => {
+  const s = deriveState({
+    registry: reg({ status: 'idle' }),
+    tail: tail(metaTail()),
+    now: nowAfter(60_000),
+  });
+  assert.equal(s.anchorId, null);
+});
+
+// --- 段1: waitingFor.risk ---
+
+test('waitingFor に risk が付く', () => {
+  const at = (name, input) => deriveState({
+    registry: reg({ status: 'idle' }),
+    tail: tail([call(name, input, { id: 't1' })]),
+    now: nowAfter(5000),
+  }).waitingFor.risk;
+  assert.equal(at('Bash', { command: 'git push' }), 'irreversible');
+  assert.equal(at('Bash', { command: 'gh pr create' }), 'outward');
+  assert.equal(at('Read', { file_path: 'a' }), 'readonly');
+  assert.equal(at('Edit', { file_path: 'a' }), null);
+});
+
+test('登録簿が busy なら、assistant の発言で終わっていて静かでも返信待ちと決めない', () => {
+  // メタ行を飛ばして「直前の発言」を見るようにしたので、偶然 running に落ちていた形が返信待ちに化けないように
+  for (const entries of [
+    [prompt('やって'), say('やったよ', { ms: 100 })],
+    [prompt('やって'), say('やったよ', { ms: 100 }), ...metaTail()],
+  ]) {
+    const s = deriveState({
+      registry: reg({ status: 'busy' }),
+      tail: tail(entries, { mtimeMs: T0 + 100 }),
+      now: nowAfter(QUIET_MS + 1000),
+    });
+    assert.equal(s.kind, 'running');
+    assert.match(s.reason, /status=busy/);
+  }
+});
+
+test('登録簿の status が無い（headless）なら、今までどおり返信待ち', () => {
+  const s = deriveState({
+    registry: reg({ status: undefined }),
+    tail: tail([prompt('やって'), say('やったよ', { ms: 100 }), ...metaTail()]),
+    now: nowAfter(QUIET_MS + 1000),
+  });
+  assert.equal(s.kind, 'awaiting-reply');
 });

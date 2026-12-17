@@ -99,3 +99,151 @@ export function describeTool(name, input, max = MAX_DETAIL) {
       return oneLine(it.description || it.file_path || it.command || it.url, max);
   }
 }
+
+/**
+ * 札の日本語。**語彙の出どころはここ1つ**（`listSessions` の `meta.riskLabels` で画面へ配る）。
+ * 状態ラベル（`STATE_LABELS` → `meta.stateLabels`）と同じ約束で、画面に書き写さない。
+ *
+ * `readonly` の tip に「安全という意味ではありません」を入れてあるのは、札が無い操作や
+ * 読むだけの操作を「問題ない」と読まれないため。札は操作の種類を言うだけ。
+ */
+export const RISK_LABELS = Object.freeze({
+  irreversible: Object.freeze({
+    text: '取り返しがつかない',
+    tip: '強制削除・push・マージ・公開など、戻せない操作',
+  }),
+  outward: Object.freeze({
+    text: '外へ出す',
+    tip: 'PR やコメントの作成、POST など、外へ送る操作',
+  }),
+  readonly: Object.freeze({
+    text: '読むだけ',
+    tip: '読むだけの操作。安全という意味ではありません',
+  }),
+});
+
+/** 読むだけの種類のツール（方針）。Bash は `>` で書けるので、ここには入れず判定もしない。 */
+const READONLY_TOOLS = new Set(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch']);
+
+/** git と動詞のあいだに置けるグローバルオプション（`git -C <path> push`・`git -c k=v push`）。 */
+const GIT = String.raw`\bgit(?:\s+(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+|\s+--?[a-z-]+)*\s+`;
+
+/**
+ * 取り返しがつかない操作の表（方針。実測ではない）。
+ * 手元の変更を捨てる・履歴や外の状態を書き換える・公開する、のどれか。
+ * 通常の `git commit` や `rm file`（-r 無し）は戻せる／範囲が狭いので入れない。
+ */
+const IRREVERSIBLE_RES = [
+  new RegExp(`${GIT}push(?![-\\w])`, 'i'),
+  new RegExp(`${GIT}reset\\b.*--hard\\b`, 'i'),
+  new RegExp(`${GIT}clean\\b.*(?:\\s-[a-z]*f|\\s--force\\b)`, 'i'),
+  new RegExp(`${GIT}branch\\b.*\\s-D\\b`),
+  /\brm\s+(?:\S+\s+)*?(?:-[a-zA-Z]*[rR][a-zA-Z]*\b|--recursive\b)/,
+  /\bRemove-Item\b.*-Recurse\b/i,
+  /\b(?:del|rd|rmdir)\s+(?:\S+\s+)*?\/s\b/i,
+  /\bgh\s+pr\s+merge\b/i,
+  /\bgh\s+release\s+(?:create|delete|upload)\b/i,
+  /\bgh\s+repo\s+delete\b/i,
+  /\bnpm\s+publish\b/i,
+  /\bDROP\s+(?:TABLE|DATABASE)\b/i,
+  /\bTRUNCATE\s+TABLE\b/i,
+];
+
+/**
+ * 外へ出す操作の表（方針）。相手に届く・外のサービスの状態を変える。消せることもあるが、通知や記録が先に飛ぶ。
+ * `gh api` は -X が POST 系か、-f / -F（フィールドを付けると POST になる）のとき。
+ * ただし `gh api graphql` は読み取りも -f で送るので、`mutation` を含むときだけ当てる（別の式で見る）。
+ */
+const OUTWARD_RES = [
+  /\bgh\s+pr\s+(?:create|comment|review|edit)\b/i,
+  /\bgh\s+issue\s+(?:create|comment|edit|close)\b/i,
+  /\bgh\s+api\b(?!\s+graphql\b)(?=.*(?:(?:-X|--method)[\s=]*(?:POST|PATCH|PUT|DELETE)\b|\s-[fF]\s|\s--(?:raw-)?field\b))/i,
+  /\bgh\s+api\s+graphql\b(?=.*\bmutation\b)/i,
+  /\bcurl\b(?=.*(?:-X\s*(?:POST|PUT|PATCH|DELETE)\b|\s-d\s|\s-d\S|\s--data\S*|\s-F\s|\s-F\S))/i,
+  /\b(?:Invoke-RestMethod|Invoke-WebRequest)\b.*-Method\s+(?:Post|Put|Patch|Delete)\b/i,
+  /\bSend-MailMessage\b/i,
+];
+
+/**
+ * MCP ツールの動詞の表（方針。サーバーが増えても名前から決められるよう、語で引く）。
+ * 実際に使われている MCP の名前（slack_send_message / get_issue / delete_branch ほか）から拾った。
+ */
+const MCP_VERBS = {
+  irreversible: new Set(['delete', 'remove', 'trash', 'purge', 'drop']),
+  outward: new Set(['send', 'post', 'add', 'create', 'update', 'publish', 'share', 'upload', 'schedule', 'reply', 'comment', 'merge']),
+  readonly: new Set(['get', 'list', 'read', 'search', 'count', 'query', 'find', 'fetch', 'describe']),
+};
+
+/**
+ * コマンド文字列を、`&&` `||` `;` `|` と改行で1つずつのコマンドに割る。
+ * 引用の中の区切りは見分けない（誤検知は札が余計に点く側に倒れる）。
+ *
+ * @param {string} command Bash / PowerShell の command
+ * @returns {string[]} 空を除いたコマンドの並び
+ */
+function splitCommand(command) {
+  return command.split(/&&|\|\||[;|\n]/).map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * コマンド文字列の札。irreversible を outward より優先する。
+ *
+ * @param {string} command Bash / PowerShell の command
+ * @returns {'irreversible'|'outward'|null}
+ */
+function commandRisk(command) {
+  const parts = splitCommand(command);
+  if (parts.some((p) => IRREVERSIBLE_RES.some((re) => re.test(p)))) return 'irreversible';
+  if (parts.some((p) => OUTWARD_RES.some((re) => re.test(p)))) return 'outward';
+  return null;
+}
+
+/**
+ * MCP ツールの札。名前を語（`_` `-` 区切りと camelCase）に割り、**最初に動詞の表に当たった語**で決める。
+ * 先頭だけを見ると `slack_read_channel` が落ち、どれか1つでも当たりにすると `get_send_status` が
+ * outward になる。最初の動詞が「何をするツールか」を言っていることが多い。
+ *
+ * @param {string} tool サーバー名を除いたツール名
+ * @returns {'irreversible'|'outward'|'readonly'|null} 動詞が無ければ null
+ */
+function mcpRisk(tool) {
+  const words = tool.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[_-]+/);
+  for (const w of words) {
+    for (const [risk, set] of Object.entries(MCP_VERBS)) {
+      if (set.has(w)) return risk;
+    }
+  }
+  return null;
+}
+
+/**
+ * 止まっている操作の「取り返しのつかなさ」の札。
+ *
+ * - `irreversible` … 手元の変更や外の状態を、あとから戻しにくいもの（強制削除・push・マージ・公開など）
+ * - `outward` … 外へ何かを出す・書き込むもの（PR やコメントの作成、POST など）。消せることもあるが、相手に届く
+ * - `readonly` … 読むだけの種類のツール
+ * - `null` … どれにも当てはまらない（**「安全」という意味ではない**）
+ *
+ * **操作の種類を言うだけで、安全とは言わない。** Edit / Write は null のまま
+ * （手元のファイルを書き換えるが git で戻せることが多く、札を付けると毎回点く）。
+ * Bash の readonly 判定はしない（`>` のリダイレクトで書けるので、読むだけと言い切れない）。
+ * 返す語の集合は `RISK_LABELS` のキーと一致させる（テストで見ている）。
+ *
+ * Bash は文字列の中の `git push`（`echo "git push"` など）も拾う。引用の解析まではしない。
+ * 誤検知は「手を止めて見るべき札が余計に点く」側に倒れるので、無理に潰していない。
+ *
+ * @param {string|null} name ツール名
+ * @param {object|null} input そのツールへの入力
+ * @returns {'irreversible'|'outward'|'readonly'|null}
+ */
+export function riskOf(name, input) {
+  if (typeof name !== 'string') return null;
+
+  if (name === 'Bash' || name === 'PowerShell') {
+    const command = typeof input?.command === 'string' ? input.command : '';
+    return commandRisk(command);
+  }
+  if (READONLY_TOOLS.has(name)) return 'readonly';
+  if (name.startsWith('mcp__')) return mcpRisk(name.slice(name.lastIndexOf('__') + 2));
+  return null;
+}
