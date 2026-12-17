@@ -482,6 +482,27 @@
   color: var(--fg-muted);
 }
 
+/* 質問されている行の2行目。Claude が訊いたことそのもの（文）なので、等幅を外して本文の書体にする。
+   ツール名のような太字は付けない（読ませるのは質問の文） */
+.row .wants.is-question { font-family: var(--font-sans); }
+
+/* 止まっている操作の種類の札（取り返しがつかない／外へ出す／読むだけ）。一覧の2行目と詳細の待ちのパネルで共通。
+   **字だけ。** 押せない札なので枠も面も持たない（押せない札は字だけの約束）。
+   **色も足さない。** 色は「あなたが何かすること」にだけ使い1色に役は1つ。止まっている行は点の菱形と赤で
+   すでに「あなたの番」を言っているので、種類まで赤にすると色が言うことが2つになる。
+   段は字の濃さと太さだけで付ける（どれも既存の字の3段）。**色を見分けにくい人にも、字そのものが言う。**
+   - 取り返しがつかない … いちばん濃く（--fg）太く。見落としたくないものはこれだけ
+   - 外へ出す … 1段沈めて（--fg-muted）中くらいの太さ
+   - 読むだけ … 添え物（--fg-faint）の細さ。「安全」と読ませない（字の濃さで安心を匂わせすぎない中間にとどめる） */
+.risk-tag {
+  font-weight: 600;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.risk-tag[data-risk="irreversible"] { color: var(--fg); font-weight: 700; }
+.risk-tag[data-risk="readonly"] { color: var(--fg-faint); font-weight: 400; }
+
 /* いま何をしているか（TODO の進みと、いまの手）。空のときは hidden で消え、行は1行のまま。
    文字は js/list.js の refreshTimes() が差し替える（組み直さない） */
 .row .now[hidden] { display: none; }

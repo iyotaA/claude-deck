@@ -611,7 +611,7 @@
           <h3 class="settings-h3">作業台は4つ</h3>
           <p class="settings-hint"><strong>上のバー</strong> — いまの場所・探す欄（Ctrl+K と同じ）・起こす。</p>
           <p class="settings-hint"><strong>左の一覧</strong> — いちばん上の枠「あなたの番」に、あなたの返事を待っているもの
-            （許可・質問で止まっているものと、返信待ち）がまとまります。その下にピン留め、実行中、終了。
+            （許可・質問で止まっているもの、質問されているもの、返信待ち）がまとまります。その下にピン留め、実行中、終了。
             終了はたたんであり、見出しの右の ＞ で開きます。
             一覧は左上のボタンで開け閉めでき（閉じても同じ場所に残ります）、頭の右の「すべて｜稼働中」で終わったものを隠せます。</p>
           <p class="settings-hint"><strong>中央の詳細</strong> — 頭、入力欄、タブ（経過・成果・いま・調査）の順。
@@ -660,7 +660,7 @@
         <section class="settings-sec">
           <h3 class="settings-h3 has-icon" data-icon="front">待ちを順に片づける</h3>
           <p class="settings-hint">拡大で開いているとき、頭の <strong>← 前／次の待ち →</strong> で、
-            許可・質問で止まっているセッションを一覧と同じ順に回れます（返信待ちは回りません）。</p>
+            許可・質問で止まっているセッションを一覧と同じ順に回れます（質問されているもの・返信待ちは回りません）。</p>
         </section>
         <section class="settings-sec">
           <h3 class="settings-h3 has-icon" data-icon="bell">通知</h3>
@@ -697,8 +697,12 @@
             <li><span class="lg-star" data-icon="star"></span><span><span class="lg-name">ピン留め</span><span class="lg-kinds">終わっても一覧の「ピン留め」に残します。「あなたの番」に入っているあいだは行の右に出ます</span></span></li>
             <li><span class="lg-memo" data-icon="pencil"></span><span><span class="lg-name">メモ</span><span class="lg-kinds">自分で書いたひとこと。行の右の絵に触ると読めます（詳細の頭にも出ます）</span></span></li>
             <li><span class="lg-now">4/7</span><span><span class="lg-name">いま何をしているか</span><span class="lg-kinds">動いている行だけの2行目。TODO の進みと、いま走っている手。
-              許可・質問で止まっている行の2行目は、何を求めているか（ツールと中身）</span></span></li>
+              許可・質問で止まっている行の2行目は、何を求めているか（ツールと中身。止まっている操作の種類の札を添えます）。
+              質問されている行（返信待ちのうち、Claude が質問を投げているもの）の2行目は、その質問です</span></span></li>
           </ul>
+          <!-- 止まっている操作の札の見本。**日本語と説明は meta.riskLabels（サーバー）から about.js が組む**
+               （画面側に語彙を持たない。meta が無いあいだは出さない） -->
+          <p class="settings-hint" id="about-risks" hidden></p>
         </section>
 
         <section class="settings-sec">
@@ -985,7 +989,7 @@
   <div class="settings-head">
     <h2>いま見ているセッション</h2>
     <!-- 止まっているセッション（一覧の枠「あなたの番」の「許可・質問で止まっている」と同じ顔ぶれ。
-         返信待ちは回らない）を順に片づける口。zoom.js が出し入れする。
+         質問されているもの・返信待ちは回らない）を順に片づける口。zoom.js が出し入れする。
          **詳細を組み直さずに選び直すだけ**（ペインの節点はこのモーダルの中に居たまま） -->
     <div class="zoom-waits" id="zoom-waits" hidden>
       <span class="zoom-waits-label" id="zoom-waits-label"></span>

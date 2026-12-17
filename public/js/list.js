@@ -10,10 +10,11 @@
  *
  * 書庫と数値のカードはここから借りていない。定型は card.js に置き、何を出すかは各自が持つ。
  */
-import { el, since, stamp } from './util.js';
+import { el, since, stamp, riskTag } from './util.js';
 import { store, colorOf, toneOf } from './store.js';
 import { dom } from './dom.js';
-import { YOURS_GROUPS, PINNED_GROUP, REST_GROUP, groupRows } from './groups.js';
+import { YOURS_GROUPS, PINNED_GROUP, REST_GROUP, groupRows, questionOf } from './groups.js';
+import { wantsOf, wantsKey, noContentOf, riskTagOf } from './wait-line.js';
 import { blockingCount, workName, workTip } from './nav.js';
 import { idleOf, headOf, visibleRows } from './rows.js';
 import { newestRateLimit, rateView, ringView, runFor } from './runs.js';
@@ -45,7 +46,7 @@ const openFolds = new Set();
  * 内側の `<ul>` に入れておけば、次のかたまりが来たときに前の見出しを押し出す。
  *
  * 出し方は束の定義が持つ（点か絵か＝`states` / `icon`、開け閉め＝`foldable`、
- * 2行目＝`wants`）。ここで分岐するのは「枠の中か」の1つだけで、これは束の性質ではなく置き場所の話。
+ * 2行目＝`wants` / `question`）。ここで分岐するのは「枠の中か」の1つだけで、これは束の性質ではなく置き場所の話。
  *
  * @param {object} group groups.js の束の定義
  * @param {object[]} rows そこに入る行（groupRows が振り分けたもの）
@@ -70,7 +71,7 @@ function buildGroup(group, rows, inYours = false) {
   // 出ていない行を相手にせずに済む
   if (!open) return li;
   const body = el('ul', 'group-body');
-  for (const row of rows) body.append(buildRow(row, { inYours, wants: Boolean(group.wants) }));
+  for (const row of rows) body.append(buildRow(row, { inYours, wants: Boolean(group.wants), question: Boolean(group.question) }));
   li.append(body);
   return li;
 }
@@ -124,7 +125,7 @@ function foldButton(group, open) {
  * 枠「あなたの番」。**ボールが自分にあるセッションを、一覧のいちばん上の1つの枠にまとめる。**
  * 作業台を開けば最初に目に入る。
  *
- * 中は小見出し2つ（`YOURS_GROUPS`。許可・質問で止まっている → 返信待ち）。0 件の小見出しは出さない。
+ * 中は小見出し3つ（`YOURS_GROUPS`。許可・質問で止まっている → 質問されている → 返信待ち）。0 件の小見出しは出さない。
  * 左のレールの作業台のバッジ（止まっているものだけ）とは別の数になる。
  *
  * **0 件でも枠は残す。** 中に「いま返事を待っているセッションはありません」の1行を置く。
@@ -135,7 +136,7 @@ function foldButton(group, open) {
  * **`role="group"` は内側の器に付ける。** `<li>` に付けると一覧（`<ul>`）の子が
  * 項目でなくなり、一覧としての読み上げが崩れる。名前は頭の見出し（件数ごと）から引く。
  *
- * @param {{stop: object[], reply: object[]}} yours `groupRows()` の yours
+ * @param {Record<string, object[]>} yours `groupRows()` の yours（鍵は `YOURS_GROUPS` の id）
  * @param {number} total 枠に入る行の数（`yoursTotal`）
  * @returns {HTMLElement} `<li>` に入れた枠
  */
@@ -173,7 +174,7 @@ function buildYours(yours, total) {
 
 /**
  * 枠「あなたの番」に入る行の数。
- * @param {{stop: object[], reply: object[]}} yours `groupRows()` の yours
+ * @param {Record<string, object[]>} yours `groupRows()` の yours
  * @returns {number}
  */
 function yoursTotal(yours) {
@@ -187,7 +188,8 @@ function yoursTotal(yours) {
  * 同じ題（「セキュリティレビュー」など）が並ぶと見分けられない（UI レビューの F4）。
  * 2行目には置かない（どの行も2行になると、全体が一度に見えなくなる）。
  *
- * **2行目を出すのは2つだけ。** `wants` の束（止まっているもの）の行は「何を求めているか」（`wantsLine`）、
+ * **2行目を出すのは3つだけ。** `wants` の束（止まっているもの）の行は「何を求めているか」（`wantsLine`）、
+ * `question` の束（質問されているもの）の行は Claude の質問そのもの（`questionLine`）、
  * 動いている行は「いま何をしているか」（`.now`）。返信待ちと終了は1行のまま ――
  * 役目は「全体が一度に見えること」で、ほかは選んだときに詳細ペインで読める。
  * どちらを出すかの材料（束と state）はどちらも一覧の鍵（`listKey`）に入っているので、
@@ -207,9 +209,10 @@ function yoursTotal(yours) {
  * @param {object} [opts]
  * @param {boolean} [opts.inYours] 枠「あなたの番」の中の行か
  * @param {boolean} [opts.wants] 2行目に何を求めているかを出す束の行か（束の定義の `wants`）
+ * @param {boolean} [opts.question] 2行目に Claude の質問を出す束の行か（束の定義の `question`）
  * @returns {HTMLElement} `<li>` に入れた行
  */
-function buildRow(row, { inYours = false, wants = false } = {}) {
+function buildRow(row, { inYours = false, wants = false, question = false } = {}) {
   const li = el('li');
   const node = el('button', 'row');
   node.type = 'button';
@@ -247,6 +250,9 @@ function buildRow(row, { inYours = false, wants = false } = {}) {
 
   if (wants) {
     const line = wantsLine(row);
+    if (line) node.append(line);
+  } else if (question) {
+    const line = questionLine(row);
     if (line) node.append(line);
   } else if (isRunning(row)) {
     // **動いている行にだけ、いま何をしているかを2行目に添える**（UI レビューの段7。
@@ -288,20 +294,8 @@ function markIcon(name, cls, label, tip = label) {
 }
 
 /**
- * 何を求めているか（ツールと中身）。`wantsLine` が描き、`listKey` が鍵に混ぜる。
- * 出どころを1つにしておくと、描くものと鍵が食い違わない。
- *
- * @param {object} row 一覧の行
- * @returns {?{tool: string, detail: ?string}} 求めているものが無ければ null
- */
-function wantsOf(row) {
-  const w = row.waitingFor;
-  return w ? { tool: w.tool ?? '?', detail: w.detail ?? null } : null;
-}
-
-/**
  * 止まっている行の2行目。**何を求めているか**（ツールと中身）。
- * 中身が無ければ null（行は1行のまま）。
+ * 中身が無いときは、質問待ち・プラン承認待ちだけ「中身が無い」の一言（`noContentOf`）、ほかは null（行は1行のまま）。
  *
  * 止まっているあいだは中身が動かないので、作るときに1回だけ書く。
  * 変わるのは次の求めに移ったときなので、一覧の鍵（`listKey`）に混ぜて組み直す
@@ -315,12 +309,42 @@ function wantsOf(row) {
  */
 function wantsLine(row) {
   const w = wantsOf(row);
-  if (!w) return null;
+  if (!w) {
+    // waitingFor が無い質問待ち・プラン承認待ち。「null」や空にせず、中身が無いことを言う
+    // （文言は wait-line.js の1か所。詳細の待ちのパネルも同じものを引く）。それ以外の状態は2行目なし
+    const none = noContentOf(row.state);
+    if (!none) return null;
+    const line = el('span', 'wants', none);
+    line.title = none;
+    return line;
+  }
   const line = el('span', 'wants');
+  // **操作の種類の札を先頭に置く。** 長い中身が「…」で切れても札は残る（札は取り返しがつくかの手がかり）。
+  // 札の日本語は meta.riskLabels（サーバー）から引く。無ければ札なし
+  const tag = riskTagOf(row.waitingFor.risk, store.meta?.riskLabels);
+  if (tag) line.append(riskTag(tag), document.createTextNode(' '));
   line.append(el('span', 'tool', w.tool));
   if (w.detail) line.append(document.createTextNode(' '), el('span', null, w.detail));
   // 長いと「…」で切るので、全文は title に残す（中身は実行しようとしているコマンドのことが多い）
   line.title = w.detail ? `${w.tool} ${w.detail}` : w.tool;
+  return line;
+}
+
+/**
+ * 質問されている行の2行目。**Claude が訊いたこと**（`row.question`。サーバーが1行にしたもの）。
+ * 質問が無ければ null（束の判定と同じ `questionOf` を通すので、束に入った行で null になることは無い）。
+ *
+ * 作るときに1回だけ書く。変わるのは次の質問に移ったときなので一覧の鍵に混ぜる。
+ * 字は文（日本語）なので `.wants` の等幅は外す（`.is-question`）。
+ *
+ * @param {object} row 一覧の行
+ * @returns {?HTMLElement}
+ */
+function questionLine(row) {
+  const text = questionOf(row);
+  if (!text) return null;
+  const line = el('span', 'wants is-question', text);
+  line.title = text;
   return line;
 }
 
@@ -403,7 +427,7 @@ function rowKey(r) {
  * （描くものと同じ形から作れば、鍵と画面が食い違わない。状態の名前もここに列挙しない）。
  *
  * - 束ごとに、入っている行の `rowKey` を並べる（行が束を移れば鍵が変わる）
- * - 枠の行は、札「画面」の有無を、`wants` の束の行は「何を求めているか」も混ぜる（どちらも作るときに1回だけ書く）
+ * - 枠の行は、札「画面」の有無を、`wants` の束の行は「何を求めているか」（操作の種類を含む）を、`question` の束の行は質問も混ぜる（どれも作るときに1回だけ書く）
  * - `store.onlyLive`（行が両方 0 件でも空のときの文言が入れ替わる）・meta を受け取ったか・開いている束
  *
  * **経過時間と「いま何をしているか」は入れない**（毎秒・数秒ごとに動くので、入れると鍵の意味が消える）。
@@ -416,8 +440,9 @@ function listKey(grouped) {
   if (grouped) {
     for (const g of YOURS_GROUPS) {
       parts.push(g.id, ...grouped.yours[g.id].map((r) => {
-        const w = g.wants ? wantsOf(r) : null;
-        return `${rowKey(r)}:${runFor(r.sessionId) ? 'deck' : ''}:${w ? `${w.tool}/${w.detail ?? ''}` : ''}`;
+        // 2行目の中身（何を求めているか・質問）も混ぜる。変わったら組み直さないと古い文字が残る
+        const line = g.wants ? wantsKey(r) : g.question ? (questionOf(r) ?? '') : '';
+        return `${rowKey(r)}:${runFor(r.sessionId) ? 'deck' : ''}:${line}`;
       }));
     }
     parts.push(PINNED_GROUP.id, ...grouped.pinned.map(rowKey));

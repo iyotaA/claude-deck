@@ -469,6 +469,9 @@
 
 .wait-lead .mono { font-weight: 400; color: var(--fg-muted); }
 
+/* 止まっている操作の種類の札を置く行。札の見た目は list.css の `.risk-tag`（一覧の2行目と共通） */
+.wait-risk { font-size: var(--fs-1); }
+
 .wait-tool {
   font-family: var(--font-mono);
   font-weight: 700;
