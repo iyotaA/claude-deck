@@ -45,6 +45,10 @@ export const LS = Object.freeze({
   // 右の紙を開いていたか（'1' / '0'）。一覧の開閉（drawer.js の claude-deck.listOpen）と同じ扱いで、
   // 人が開け閉めしたときだけ書く。読むのは始めの1回だけ（insp-open.js の initialInspector）
   inspOpen: 'claude-deck.inspOpen',
+  // 離れてる間の変化の「前に見たとき」（JSON。形と版は away.js の serializeAwayState / parseAwayState）。
+  // 読み書きは away-watch.js の1枚だが、ほかの鍵と並べて1か所で見渡せるようにここに置く。
+  // **改名すると前の記録が黙って読まれなくなる**（次に開いたとき1度だけ1行が出ない）
+  away: 'claude-deck.away',
 });
 
 /**

@@ -164,6 +164,14 @@
 
 .about-legend .lg-memo { color: var(--fg-faint); }
 
+/* 離れてる間の点の見本。点そのものは list.css の .away-dot（実物と同じ大きさ・同じ色）。
+   名前の1行目の高さに合わせて下げる */
+.about-legend .lg-away {
+  display: flex;
+  justify-content: center;
+  padding-top: .45rem;
+}
+
 .about-legend .lg-now {
   font-family: var(--font-mono);
   font-size: var(--fs-0);
