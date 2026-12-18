@@ -295,6 +295,8 @@ function markIcon(name, cls, label, tip = label) {
 
 /**
  * 止まっている行の2行目。**何を求めているか**（ツールと中身）。
+ * 出どころ（ターミナルの行は `row.waitingFor`、画面から起こした実行は `row.run.asks` の先頭）は
+ * `wantsOf` が選ぶ。ここは描くだけ。
  * 中身が無いときは、質問待ち・プラン承認待ちだけ「中身が無い」の一言（`noContentOf`）、ほかは null（行は1行のまま）。
  *
  * 止まっているあいだは中身が動かないので、作るときに1回だけ書く。
@@ -320,8 +322,10 @@ function wantsLine(row) {
   }
   const line = el('span', 'wants');
   // **操作の種類の札を先頭に置く。** 長い中身が「…」で切れても札は残る（札は取り返しがつくかの手がかり）。
-  // 札の日本語は meta.riskLabels（サーバー）から引く。無ければ札なし
-  const tag = riskTagOf(row.waitingFor.risk, store.meta?.riskLabels);
+  // 札の日本語は meta.riskLabels（サーバー）から引く。無ければ札なし。
+  // 語は `wantsOf` が返したものを使う（**出どころを1つにする**。`row.waitingFor` を直に読むと、
+  // 画面から起こした実行の行＝`row.run.asks` から組んだ2行目だけ札が出ない）
+  const tag = riskTagOf(w.risk, store.meta?.riskLabels);
   if (tag) line.append(riskTag(tag), document.createTextNode(' '));
   line.append(el('span', 'tool', w.tool));
   if (w.detail) line.append(document.createTextNode(' '), el('span', null, w.detail));

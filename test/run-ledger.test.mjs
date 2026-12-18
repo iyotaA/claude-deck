@@ -1082,6 +1082,47 @@ test('質問でないものは questions を持たない', () => {
   assert.equal(typeof ask.body, 'string');
 });
 
+test('要求は受けた時点で操作の種類（risk）を持つ。Bash の git push は irreversible', () => {
+  const { led, id } = started();
+  // description があると detail（1行の要約）はそちらになる。**risk は command から決める**ので、
+  // 原文を捨てたあとで detail から組み直すことはできない（受けた時点で決める理由）
+  feed(led, id, sPermission({ toolName: 'Bash', input: { command: 'git push origin master', description: '変更を送る' } }), T + 10);
+
+  const [ask] = led.rows()[0].asks;
+  assert.equal(ask.risk, 'irreversible');
+  assert.equal(ask.detail, '変更を送る');
+  // 原文は持たないまま（risk のために input を残していない）
+  assert.equal('input' in ask, false);
+  // 詳細ペイン用の全部入りにも同じものが載る
+  assert.equal(led.get(id).asks[0].risk, 'irreversible');
+});
+
+test('質問とプランの要求の risk は null。読むだけのツールは readonly', () => {
+  const { led, id } = started();
+  feed(led, id, sQuestion([{ question: 'どっち？', options: [{ label: 'あ' }] }], { requestId: 'q' }), T + 10);
+  feed(led, id, sPermission({ requestId: 'p', toolName: 'ExitPlanMode', input: { plan: '# やること' } }), T + 20);
+  feed(led, id, sPermission({ requestId: 'r', toolName: 'Read', input: { file_path: 'a.txt' } }), T + 30);
+  // 原文が読めない要求でも落ちずに null
+  feed(led, id, sPermission({ requestId: 'x', toolName: 'Bash', input: 'こわれた' }), T + 40);
+
+  assert.deepEqual(led.rows()[0].asks.map((a) => [a.id, a.risk]),
+    [['q', null], ['p', null], ['r', 'readonly'], ['x', null]]);
+});
+
+test('一覧へ混ぜた行は waitingFor を持たず、要求（と risk）は run.asks に載る', () => {
+  const { led, id } = started();
+  feed(led, id, sPermission({ toolName: 'Bash', input: { command: 'git push' } }), T + 10);
+  const [row] = mergeRuns([listRow()], led.rows(), T + 20);
+
+  assert.equal(row.state, 'needs-approval');
+  // **通知の鍵と本文に効くので、run の行に waitingFor を入れない**（notify/watch.mjs が waitingFor.id と tool/detail を読む）。
+  // 一覧の2行目は画面が run.asks から組む（public/js/wait-line.js の wantsOf）
+  assert.equal(row.waitingFor, null);
+  assert.equal(row.run.asks[0].tool, 'Bash');
+  assert.equal(row.run.asks[0].detail, 'git push');
+  assert.equal(row.run.asks[0].risk, 'irreversible');
+});
+
 test('選択肢の形が読めない質問は本文に落ちる', () => {
   // 版が上がって questions の形が変わっても、段1と同じ「本文＋断る」のカードにはなる
   const { led, id } = started();

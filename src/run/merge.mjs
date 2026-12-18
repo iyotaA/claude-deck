@@ -88,7 +88,12 @@ function overlay(row, run) {
     // `state:'needs-approval'` と `blocking:false` が矛盾し、`needsYou` が数え落とす
     blocking: isBlocking(state),
     // 台帳が正なので、ログの末尾から読んだ「待っているツール」は伏せる。
-    // 残すと、実際には次の手へ進んでいるのに古い dangling が出続ける
+    // 残すと、実際には次の手へ進んでいるのに古い dangling が出続ける。
+    //
+    // 一覧の2行目（何を求めているか・操作の種類の札）は、`run.asks`（台帳の未応答の要求）から
+    // 画面が組む（`public/js/wait-line.js` の `wantsOf`）。**ここで `waitingFor` に入れないのは通知のため。**
+    // `notify/watch.mjs` は `waitingFor.id` を通知の鍵に、`waitingFor.tool` / `detail` を本文に使うので、
+    // 入れると鍵と本文が変わり、質問の中身が Slack に流れる（設定画面で「載せません」と言っている）
     waitingFor: null,
     stateReason: run.reason ?? 'この画面から起こしたセッション',
     stateConfident: true,

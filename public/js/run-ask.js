@@ -1,7 +1,9 @@
 /* 許可要求のカード。画面から「許可する・断る」を押す場所。
  *
  * 層3。`runs.js`（層2）・`timeline/index.js`（層2）・`md-view.js`（層1）・
- * `panel.js`（層1）・`util.js`（層0）だけを見る。
+ * `panel.js`（層1）・`store.js`（層1）・`util.js` `wait-line.js` `api.js` `run-over.js`（層0）だけを見る。
+ * 同じ層3の `detail-wait.js` からは呼ばれるだけで、こちらから import しない
+ * （操作の種類の札は、あちらと同じ層0の部品 `riskTagOf` ＋ `riskTag` を借りる）。
  *
  * ## `run-view.js` に足さない
  *
@@ -36,7 +38,9 @@
  * 先に消すと、サーバー側で失敗していたときに
  * **「消えたのに答えられていない」**という最悪の状態になる。
  */
-import { el } from './util.js';
+import { el, riskTag } from './util.js';
+import { store } from './store.js';
+import { riskTagOf } from './wait-line.js';
 import { mdView } from './md-view.js';
 import { bodyText } from './timeline/index.js';
 import { panel, SEC } from './panel.js';
@@ -311,7 +315,7 @@ function questionForm(card, ctx, questions, btns) {
  * 要求1件のカード。
  *
  * @param {string} runId 実行の識別子
- * @param {object} ask 台帳の行が持つ要求（`{id, kind, tool, detail, body, questions, suggestMode, at}`）
+ * @param {object} ask 台帳の行が持つ要求（`{id, kind, tool, detail, body, questions, suggestMode, risk, at}`）
  * @returns {HTMLElement}
  */
 function askCard(runId, ask) {
@@ -334,6 +338,17 @@ function askCard(runId, ask) {
   } else if (questions) {
     // 質問文も選択肢もフォームが出す。ここで `detail` を出すと1問目が二重に並ぶ
   } else {
+    // 止まっている操作の種類（取り返しがつかない／外へ出す／読むだけ）。ターミナルの待ちのパネル
+    // （`detail-wait.js`）と同じ札を、同じ部品（`riskTagOf` ＋ `riskTag`）で出す。**字だけで色を足さない。**
+    // 語は台帳が要求を受けた時点で決めてある（`ask.risk`）。日本語は meta.riskLabels（サーバー）から引き、
+    // 語も labels も無ければ何も出さない。質問とプランには付けない（どちらも操作ではない）。
+    // この枝には選択肢の形が読めなかった質問も落ちてくるので、kind でも絞る
+    const risk = ask.kind === 'question' ? null : riskTagOf(ask.risk, store.meta?.riskLabels);
+    if (risk) {
+      const line = el('div', 'wait-risk');
+      line.append(riskTag(risk));
+      card.append(line);
+    }
     if (ask.tool) card.append(el('div', 'wait-tool', ask.tool));
     if (ask.detail) card.append(el('pre', null, ask.detail));
     // 本文は長いことがある（差分・巨大な引数）。頭出しにして残りは畳む

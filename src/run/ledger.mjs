@@ -93,6 +93,7 @@ import { sameSessionId } from '../parse/stream.mjs';
 import { clip, oneLine } from '../shared/text.mjs';
 import { askKindOf, toRunEvents } from './event.mjs';
 import { isPlainObject } from '../shared/objects.mjs';
+import { riskOf } from '../shared/tools.mjs';
 import {
   ASK_BODY_MAX, askBody, askQuestions, askRow, askWhat, buildQuestionInput, suggestModeOf,
 } from './ask.mjs';
@@ -499,6 +500,10 @@ export function createRunLedger({
       body: questions ? null : askBody(info.toolName ?? null, input),
       questions,
       suggestMode: suggestModeOf(info.suggestions),
+      // 止まっている操作の種類（`shared/tools.mjs` の `riskOf`。ターミナルの行の `waitingFor.risk` と同じ判定）。
+      // **受けた時点で決める。** 質問以外は下の `input` で原文を捨てるので、あとからは決められない
+      // （Bash の command を見て決める札なので、`detail` の1行要約からは組み直せない。description が先に立つ）
+      risk: riskOf(info.toolName ?? null, input),
       // **原文を持つのは質問のときだけ。** `allow` は `updatedInput` を省略でき、
       // 省略すれば CLI が元の入力をそのまま使う。だから `Write` や `Bash` の原文は要らない。
       // 持つと `content` の数MBがそのまま台帳に居座る

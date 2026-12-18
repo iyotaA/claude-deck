@@ -295,6 +295,12 @@ export function askWhat(kind, tool) {
  * 質問の原文まで載せると毎回そのぶんを文字列化することになる。
  * 原文が要るのは答えを組むときだけで、それは台帳の中で済む。
  *
+ * 形は `{id, kind, tool, detail, body, questions, suggestMode, risk, at}`。
+ * - `kind` … `'plan'` / `'question'` / `'tool'`（`askKindOf`）
+ * - `tool` / `detail` … ツール名と1行の要約。一覧の2行目（画面の `wait-line.js` の `wantsOf`）もこれを出す
+ * - `risk` … 止まっている操作の種類（`riskOf` の語か null）。**要求を受けた時点で決めてある**
+ *   （質問以外は原文を持たないので、ここでは決められない）。日本語は画面が `meta.riskLabels` から引く
+ *
  * @param {object} p pending の1件
  * @returns {object} 画面へ出す形
  */
@@ -308,6 +314,8 @@ export function askRow(p) {
     body: p.body,
     questions: p.questions,
     suggestMode: p.suggestMode,
+    // 要求が来た時と消えた時にしか変わらない（要求ごとに1回決まる）ので、行に載せても毎秒 push にならない
+    risk: p.risk ?? null,
     at: p.at,
   };
 }
