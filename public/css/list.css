@@ -507,6 +507,55 @@
    文字は js/list.js の refreshTimes() が差し替える（組み直さない） */
 .row .now[hidden] { display: none; }
 
+/* ------------------------------------------- 離れてる間の変化（js/away.js） */
+
+/* 点。5分以上離れて戻ったとき、離れてる間に止まった行・終わった行の右の端の先頭に付く
+   （たたんだ「終了」の見出しにも。付け外しは js/list.js の paintAway）。
+   **色は --accent（ラベンダー）。** 新しい色を作らない。役は「押すもの」の側 ―― 開いて確かめてほしい行の印で、
+   開けば消える。状態色（赤・琥珀・無彩色）と色相が離れているので、左の状態の点と取り違えない。
+   形は小さい塗った丸1つで、止まった・終わったを形で分けない（どちらかは行の左の状態の点が言う。
+   名前は title と aria-label）。**動き（点滅・パルス）は付けない** */
+.away-dot {
+  display: inline-block;
+  flex: none;
+  width: .45rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* 一覧の上の1行。「離れてる間（2時間10分）に：止まった 1・終わった 2」と「確認した」。
+   頭の行（#live-head）と一覧のあいだに置き、一覧と一緒にスクロールしない。
+   **知らせであって押す主役ではない**ので、面は塗らず字も沈める（数の字だけ --fg）。
+   「確認した」は押せるものの段（.btn）のまま、字の段だけ1つ下げる */
+.away-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+  padding: .4rem .75rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-1);
+  color: var(--fg-muted);
+}
+
+/* hidden の付け外しで出し入れする。display を書いたので、消えるほうも明示する（.list[hidden] と同じ理由） */
+.away-line[hidden],
+.away-line [hidden] { display: none; }
+
+.away-line .away-text { color: var(--fg); }
+
+.away-line .away-note {
+  font-size: var(--fs-0);
+  color: var(--fg-faint);
+}
+
+.away-line .away-ack {
+  margin-left: auto;
+  padding: .1rem .55rem;
+  font-size: var(--fs-1);
+}
+
 .row .m {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

@@ -20,6 +20,8 @@ import { idleOf, headOf, visibleRows } from './rows.js';
 import { newestRateLimit, rateView, ringView, runFor } from './runs.js';
 import { rateRing } from './usage-chart.js';
 import { closeListAfterPick } from './drawer.js';
+import { dotOf, bannerOf, foldDotText, AWAY_ACK } from './away.js';
+import { awayState, ackAway } from './away-watch.js';
 import { select } from './session.js';
 import { icon } from './icons.js';
 
@@ -33,6 +35,12 @@ import { icon } from './icons.js';
  * どこまで出ているかを二度読むことになる。もっと古いものは書庫にある。
  */
 const openFolds = new Set();
+
+/**
+ * 一覧の上の1行（離れてる間の変化）の部品。1度だけ組んで使い回す。
+ * 組み直すと、「確認した」に焦点があるまま節点が消えて焦点が body へ落ちる（`awayLineParts`）。
+ */
+let awayParts = null;
 
 /**
  * 見出しと、その配下の行を1かたまりにする。
@@ -55,6 +63,8 @@ const openFolds = new Set();
  */
 function buildGroup(group, rows, inYours = false) {
   const li = el('li', 'group');
+  // 束の名前。たたんだ見出しに離れてる間の点を塗るとき（paintAway）に、どの見出しかを引く
+  li.dataset.group = group.id;
   // 色は束の先頭の状態から引く。見出しのために新しい色を作らない
   // （states を持たない束は undefined → 「不明」と同じ色。colorOf が倒す）
   li.style.setProperty('--state-color', colorOf(group.states?.[0]));
@@ -501,7 +511,11 @@ export function renderList() {
   // どちらも節点を作り直さずに書き替える。
   const grouped = rows.length ? groupRows(rows) : null;
   const key = listKey(grouped);
-  if (key === listStamp) return;
+  if (key === listStamp) {
+    // 組み直さない回も、離れてる間の点と1行は塗り直す（点は鍵に混ぜていない。paintAway の説明）
+    paintAway();
+    return;
+  }
   listStamp = key;
 
   // 組み直すと中のボタン（開け閉め）の節点も替わる。焦点を名前で控えておき、出口で拾い直す
@@ -527,8 +541,134 @@ export function renderList() {
     if (rest.length) dom.list.append(buildGroup(REST_GROUP, rest));
   }
 
+  // 組み直した行には点がまだ無い。ここで塗る
+  paintAway();
+
   // 消えていれば何もしない。探すのは一覧の中だけ（ほかの場所の data-refocus へ焦点を奪いに行かない）
   if (refocus) dom.list.querySelector(`[data-refocus="${CSS.escape(refocus)}"]`)?.focus();
+}
+
+/* ── 離れてる間の変化（点と一覧の上の1行） ──────────────────── */
+
+/**
+ * 離れてる間に止まった・終わった行の点と、一覧の上の1行を塗る。
+ * 何に点を付けるか・1行に何を出すかは away.js（層0）が決め、状態は away-watch.js（層2）が持つ。ここは塗るだけ。
+ *
+ * **組み直さずに、いまある節点へ足し引きする**（経過時間の `refreshTimes` と同じ扱い）。
+ * 点を一覧の鍵（`listKey`）に混ぜると、行を開くたびに点が消えて一覧ごと組み直しになり、
+ * 焦点を持っていた行が消えて上下キーが途切れる（上下キーで選ぶ＝開く＝点が消える、が毎回起きる）。
+ *
+ * 呼ぶのは3か所。`renderList` の出口（組み直した回もしなかった回も）と、
+ * 行を開いた・確認したあと（away-watch.js の `onChange`。main.js が差す）。
+ */
+export function paintAway() {
+  const state = awayState();
+  const byId = new Map(store.rows.map((r) => [r.sessionId, r]));
+  for (const node of dom.list.querySelectorAll('.row')) {
+    const row = byId.get(node.dataset.sessionId);
+    const end = node.querySelector('.end');
+    // 右の端の先頭（札「画面」・星・メモ・経過より手前）
+    if (end) paintMark(end, row ? dotOf(state, row)?.text : null, end.firstChild);
+  }
+  paintFoldMarks(state);
+  paintAwayLine(state);
+}
+
+/**
+ * 点を1つ足す・外す・名前を替える。押せないので span（role="img"）にして、名前は aria-label と title が持つ。
+ * 行そのものが `<button>` なので、名前は行の読み上げにそのまま乗る（星やメモの絵と同じ作法）。
+ *
+ * @param {Element} host 点を入れる器
+ * @param {?string} label 点の名前。無ければ点を外す
+ * @param {?Node} before この前に入れる（null なら末尾）
+ */
+function paintMark(host, label, before) {
+  let mark = host.querySelector(':scope > .away-dot');
+  if (!label) {
+    mark?.remove();
+    return;
+  }
+  if (!mark) {
+    mark = el('span', 'away-dot');
+    mark.setAttribute('role', 'img');
+    host.insertBefore(mark, before ?? null);
+  }
+  if (mark.title !== label) {
+    mark.title = label;
+    mark.setAttribute('aria-label', label);
+  }
+}
+
+/**
+ * たたんだ見出し（`foldable`。いまは終了）に、中の点の数を言う点を出す。
+ * **終了はたたんだ形で始める**ので、終わった行の点はふつう目に入らない。見出しに出して、開けば見えると伝える。
+ * 開いているときは行に点が出るので、見出しには出さない。
+ *
+ * @param {object} state away-watch.js の状態
+ */
+function paintFoldMarks(state) {
+  const rows = visibleRows();
+  if (!rows.length) return;
+  for (const { group, rows: inside } of groupRows(rows).groups) {
+    if (!group.foldable) continue;
+    const head = dom.list.querySelector(`.group[data-group="${CSS.escape(group.id)}"] > .group-head`);
+    if (!head) continue;
+    const n = openFolds.has(group.id) ? 0 : inside.filter((r) => dotOf(state, r)).length;
+    paintMark(head, foldDotText(n), head.querySelector('.n'));
+  }
+}
+
+/**
+ * 一覧の上の1行の部品を組む（1度だけ）。「確認した」は組んだら触らないので返さない。
+ * 文面（字と吹き出し）は away.js の `AWAY_ACK` が持つ。
+ * @returns {{dot: HTMLElement, text: HTMLElement, note: HTMLElement}}
+ */
+function awayLineParts() {
+  if (awayParts) return awayParts;
+  // 行の点と同じ見本。飾りなので読み上げない（1行の字が同じことを言う）
+  const dot = el('span', 'away-dot');
+  dot.setAttribute('aria-hidden', 'true');
+  const text = el('span', 'away-text');
+  const note = el('span', 'away-note');
+  const ack = el('button', 'btn away-ack', AWAY_ACK.label);
+  ack.type = 'button';
+  ack.title = AWAY_ACK.tip;
+  ack.addEventListener('click', () => ackAway());
+  dom.awayLine.append(dot, text, note, ack);
+  awayParts = { dot, text, note };
+  return awayParts;
+}
+
+/**
+ * 一覧の上の1行。出すかどうかと言い方は away.js の `bannerOf` が決める。
+ *
+ * 数には**一覧に出ていない行の点も入れる**（「稼働中」だけの表示で隠れた終わった行）。
+ * そのぶんは「うち N 件は「すべて」で見えます」と添える（点を描けないので、どこにあるかを言う）。
+ * 「確認した」で1行が消えたら、焦点を選んでいる行（無ければ先頭の行）へ渡す（body へ落とさない）。
+ *
+ * @param {object} state away-watch.js の状態
+ */
+function paintAwayLine(state) {
+  const box = dom.awayLine;
+  const b = bannerOf(state, store.rows, visibleRows());
+  if (!b) {
+    if (box.hidden) return;
+    const hadFocus = box.contains(document.activeElement);
+    box.hidden = true;
+    if (hadFocus) {
+      (dom.list.querySelector('.row[aria-current="true"]') ?? dom.list.querySelector('.row'))
+        ?.focus({ preventScroll: true });
+    }
+    return;
+  }
+  const p = awayLineParts();
+  // 点の見本は、点があるときだけ（「変わったものはありません」には付けない）
+  p.dot.hidden = b.stop + b.end === 0;
+  if (p.text.textContent !== b.text) p.text.textContent = b.text;
+  p.text.title = b.tip;
+  p.note.textContent = b.note ?? '';
+  p.note.hidden = !b.note;
+  box.hidden = false;
 }
 
 /**

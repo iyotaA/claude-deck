@@ -6,6 +6,7 @@
 import { query, store, syncQuery } from './store.js';
 import { dom } from './dom.js';
 import { visibleRows } from './rows.js';
+import { noteRows } from './away-watch.js';
 import { renderList, renderRailBadge, refreshTimes } from './list.js';
 import { loadDetail } from './session.js';
 import { renderDetailIfNeeded } from './detail.js';
@@ -19,6 +20,12 @@ function apply(payload) {
   store.rows = payload.rows ?? [];
   store.meta = payload.meta ?? null;
   if (payload.meta?.now) store.now = payload.meta.now;
+  // 離れてる間の変化へ行を渡す（前に見た形の上書き・点の掃除・戻ったときの比べ合わせ）。
+  // **下の「作業台でないときは描かない」より前に置く。** 書庫・数値を見ているあいだに届いた行も
+  // 「見ていた」に数える（窓は見ているので）。点と1行は作業台へ戻ったときに renderList が塗る。
+  // **行の無い応答（rows が無い）は渡さない。** 上の `?? []` で空の一覧として渡すと、戻りかけが解けて
+  // 前に見た形が空で上書きされ、離れてる間の変化が黙って消える（away.js も空の一覧では比べないが、二重に守る）
+  if (Array.isArray(payload.rows)) noteRows(payload.rows);
   // 一覧から選んでいたセッションが一覧から消えたら選択を外す。
   // ?session= で直に開いたものは一覧に居ないのが正常なので、push 1回で外してはいけない
   if (store.selected && store.selectedFrom === 'live'
