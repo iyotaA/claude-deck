@@ -21,7 +21,7 @@ import {
   uuidOf,
   isMainline,
 } from './entries.mjs';
-import { describeTool, isLongRunningTool } from '../shared/tools.mjs';
+import { describeTool, isLongRunningTool, riskOf } from '../shared/tools.mjs';
 
 /** 追記が止まったと見なすまで。 */
 export const QUIET_MS = 3000;
@@ -46,6 +46,14 @@ export const LONG_APPROVAL_MS = 60000;
  * 未知の値が来た場合はここに引っかからず、ログの中身だけで判定する。
  */
 const BUSY_STATUSES = new Set(['busy', 'running', 'working']);
+/**
+ * ダイアログ（質問・許可）を開いて待っているときの status。
+ * **実測したのはこの1語だけ**（claude 2.1.352。AskUserQuestion のダイアログ中）。
+ * `waiting_for_input` などは名前からの予想で、ダイアログとは限らないので同じ扱いにしない。
+ */
+const DIALOG_STATUS = 'waiting';
+/** 権限モード `plan` の語（`permission-mode` の疑似エントリに実在する語）。`run/spec.mjs` は import しない（上の注記）。 */
+const PLAN_MODE = 'plan';
 /** 「あなたを待っている」を意味すると分かっている値。実物で確認できたのは idle と waiting。 */
 const WAITING_STATUSES = new Set(['idle', 'waiting', 'waiting_for_input', 'needs_input', 'ready']);
 
@@ -182,7 +190,20 @@ export function deriveState({ registry, tail, now = Date.now(), permissionMode =
   // 読めなかったものを auto 扱いにすると、いちばん危ない側（見落とし）へ倒れる
   const autoApproved = typeof permissionMode === 'string' && AUTO_APPROVE_MODES.has(permissionMode);
 
-  const lastEntry = entries[entries.length - 1] ?? null;
+  // 会話の行として最後のもの＝uuid を持つ最後の本流の行。
+  //
+  // 実測（claude 2.1.352）で、ターンが終わったあとのログの末尾は uuid の無いメタの行が続く
+  // （last-prompt / ai-title / mode / permission-mode / session-owner / atis-latch /
+  // bridge-session / api-request-route。どれも uuid 無し）。素の末尾を見ると anchorId が
+  // null になり、通知の鍵が `fallback` に倒れて2回目以降の返信待ちが二度と鳴らない。
+  // 末尾が assistant の発言かどうかの判定（下の「返信待ち」の段）も同じ理由で外れていた
+  let lastEntry = null;
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    if (uuidOf(entries[i]) !== null) {
+      lastEntry = entries[i];
+      break;
+    }
+  }
 
   const base = {
     idleMs,
@@ -217,6 +238,9 @@ export function deriveState({ registry, tail, now = Date.now(), permissionMode =
         id: dangling.id ?? null,
         tool: dangling.name,
         detail: describeTool(dangling.name, dangling.input),
+        // 止まっている操作の種類（取り返しがつくか）。「安全」とは言わない。
+        // 通知の snapshot() には載せない（通知に余計な情報を出さない作り）
+        risk: riskOf(dangling.name, dangling.input),
       }
       : null,
   };
@@ -242,8 +266,35 @@ export function deriveState({ registry, tail, now = Date.now(), permissionMode =
   // そのとき CLI は本当に手が止まるので、CLI 自身が書く登録簿の status が待ち系に落ちる。
   // つまりここが auto での唯一の受け皿で、通知が信じている経路でもある（byStatus: true）
   if (waitingByStatus && quiet) {
-    const kind = dangling ? 'needs-approval' : 'awaiting-reply';
-    return { ...base, kind, confident: true, reason: `登録簿の status が ${statusRaw}` };
+    if (dangling) {
+      return { ...base, kind: 'needs-approval', confident: true, reason: `登録簿の status が ${statusRaw}` };
+    }
+    // 実測（claude 2.1.352）: AskUserQuestion のダイアログを開いているあいだ、登録簿の status は
+    // 'waiting' になり、ログには tool_use がまだ書かれていない（答えたあとにまとめて書かれる）。
+    // ターンが終わって止まっているだけなら 'idle'。測ったのは 'waiting' だけなので、
+    // waiting_for_input などの未測定の語は今までどおり返信待ちに残す。
+    //
+    // **質問と断定しない（confident: false）。** 測れたのは AskUserQuestion だけで、MCP の問い合わせや
+    // サブエージェントの許可なども同じ形になりうる。止まっていること自体は CLI の証言なので、
+    // 種類（needs-answer）と blocking・通知はそのまま。
+    // plan モードは ExitPlanMode のダイアログの見え方が未測定なので、プランの承認か質問かも区別できない
+    if (statusRaw === DIALOG_STATUS) {
+      if (permissionMode === PLAN_MODE) {
+        return {
+          ...base,
+          kind: 'needs-plan-approval',
+          confident: false,
+          reason: '登録簿が waiting で、待っている操作がまだログに無い（プランの承認か質問を開いている）',
+        };
+      }
+      return {
+        ...base,
+        kind: 'needs-answer',
+        confident: false,
+        reason: '登録簿が waiting で、待っている操作がまだログに無い（質問か許可のダイアログを開いている）',
+      };
+    }
+    return { ...base, kind: 'awaiting-reply', confident: true, reason: `登録簿の status が ${statusRaw}` };
   }
 
   // 登録簿が busy なら、dangling でも単に長く走っているだけと見る
@@ -290,6 +341,12 @@ export function deriveState({ registry, tail, now = Date.now(), permissionMode =
 
   // dangling が無い＝ツールの往復は終わっている。末尾が assistant の発言なら返信待ち
   if (lastEntry?.type === 'assistant' && textOf(lastEntry)) {
+    // 登録簿が busy と言っているなら Claude は働いている。発言で終わって見えても返信待ちと決めない
+    // （末尾のメタ行を飛ばして直前の発言を見るようにしたので、前は偶然 running に落ちていた形がここへ来る）。
+    // status が無い（headless）形はこの条件に当たらず、今までどおり
+    if (quiet && busy) {
+      return { ...base, kind: 'running', confident: true, reason: `status=${statusRaw}` };
+    }
     if (quiet) {
       return { ...base, kind: 'awaiting-reply', confident: true, reason: '応答を返し終えて停止' };
     }

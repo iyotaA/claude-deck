@@ -9,7 +9,9 @@
  * 記法の途中で切った断片を Markdown として描くと崩れる、という事情もある。
  * 画面が埋まらないよう、高さの上限は markdown.css の `.is-block .md` が持つ。
  */
-import { el } from './util.js';
+import { el, riskTag } from './util.js';
+import { store } from './store.js';
+import { riskTagOf, noContentOf } from './wait-line.js';
 import { mdView } from './md-view.js';
 import { panel, SEC } from './panel.js';
 import { askBlock } from './run-ask.js';
@@ -117,11 +119,27 @@ export function waitingBlock(row, d) {
     return null;
   };
 
+  // 止まっている操作の種類（取り返しがつかない／外へ出す／読むだけ）。無ければ何も出さない。
+  // 札は字だけ（`util.js` の `riskTag`）で、見出しの色や線は触らない
+  // 札の日本語は meta.riskLabels（サーバー）から引く。語も labels も無ければ何も出さない
+  const risk = riskTagOf(row.waitingFor?.risk, store.meta?.riskLabels);
+  if (risk) {
+    const line = el('div', 'wait-risk');
+    line.append(riskTag(risk));
+    p.body.append(line);
+  }
+
   if (row.state === 'needs-answer') {
     const ask = lastOf((i) => i.kind === 'answer' && i.unanswered);
     for (const a of ask?.answers ?? []) p.body.append(pendingQuestion(a));
     // 詳細がまだ来ていない間は、一覧が持っている質問文だけ出しておく
     if (!ask && row.waitingFor?.detail) p.body.append(el('div', 'wait-q', row.waitingFor.detail));
+    // **質問の中身が無いときは、無いと言う。** claude 2.1.352 の実測で、質問のダイアログを開いている
+    // あいだ質問はログに書かれない（答えたあとに書かれる）。登録簿が waiting なので質問待ちとは分かるが、
+    // 何を訊かれているかは画面から読めない。空のパネルにせず、ターミナルで見るよう案内する
+    if (!ask && !row.waitingFor?.detail) {
+      p.body.append(el('p', 'note', `${noContentOf(row.state)}。ターミナルで開いて答えてください。`));
+    }
   } else if (row.state === 'needs-plan-approval') {
     const plan = lastOf((i) => i.kind === 'plan' && i.pending);
     if (plan?.planFile) {
@@ -130,7 +148,7 @@ export function waitingBlock(row, d) {
       p.body.append(line);
     }
     if (plan?.plan) p.body.append(mdView(plan.plan));
-    else if (d) p.body.append(el('p', 'note', 'プランの本文はログから取れませんでした'));
+    else if (d) p.body.append(el('p', 'note', `${noContentOf(row.state)}。ターミナルで開いて答えてください。`));
   } else if (row.state === 'needs-approval') {
     if (row.waitingFor) {
       p.body.append(el('div', 'wait-tool', row.waitingFor.tool));

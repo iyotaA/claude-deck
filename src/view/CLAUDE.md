@@ -9,6 +9,11 @@
 一覧と詳細で同じ項目（`name` や `project` など）は `view/shape.mjs` が組む。
 以前は両方が別々に組んでいて、片方だけにフォールバックが付いている状態になっていた。
 
+**`/api/sessions` に増えたもの（段1）。** 行に `question`（string|null。**返信待ちの行にだけ**値が入り、ほかは null。
+`parse/ask.mjs` の `lastQuestionOf`。行の `asks` は画面から起こした実行の許可要求カードの配列で別物）。
+`waitingFor` に `risk`（`irreversible` / `outward` / `readonly` / null）。`meta` に `riskLabels`（`{語: {text, tip}}`。
+`stateLabels` の隣で、`shared/tools.mjs` の `RISK_LABELS` をそのまま渡す。語彙の出どころはサーバー1つ）。
+
 **`permissionMode` を `deriveState` へ渡すのは、呼ぶ側（ここ）の仕事。**
 `state.mjs` から `meta.mjs` を import すると `parse` の中に新しい辺ができるので、
 `sessions.mjs` と `detail.mjs` が `extractMeta` の結果から1項目だけ抜いて渡す。

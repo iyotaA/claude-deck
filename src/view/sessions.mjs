@@ -13,6 +13,8 @@ import { countSubagents } from '../read/subagents.mjs';
 import { readTasks } from '../read/tasks.mjs';
 import { deriveState, STATE_RANK, STATE_LABELS, STATE_BLOCKING } from '../parse/state.mjs';
 import { extractMeta } from '../parse/meta.mjs';
+import { lastQuestionOf } from '../parse/ask.mjs';
+import { RISK_LABELS } from '../shared/tools.mjs';
 import { identity, stateFields } from './shape.mjs';
 
 /** 終了セッションを一覧に残す期間。 */
@@ -75,6 +77,9 @@ async function buildRow({ registry, transcript, now }) {
     nameSource: registry?.nameSource ?? null,
     lastPrompt: meta.lastPrompt ?? meta.lastUserPrompt ?? null,
     lastAssistantText: meta.lastAssistantText,
+    // 返信待ちのうち「質問している」ものの、その質問の1行。返信待ち以外は必ず null。
+    // もう読んである tail.entries だけを使う（追加の読みは無い）
+    question: state.kind === 'awaiting-reply' ? lastQuestionOf(entries) : null,
     // 呼んだスキルだけ。打ったスラッシュコマンド（meta.commands）はここに載せない。
     // 大半が /clear で、一覧のタグとしては読み方を変えない。
     // 毎秒返る応答なので、画面が使わない値を持たせない
@@ -246,6 +251,8 @@ export async function listSessions(now = Date.now(), { keep = null } = {}) {
       // 画面側にラベルの日本語を持たせないために毎回そのまま渡す。
       // 6件しかないので量は問題にならない
       stateLabels: STATE_LABELS,
+      // 札の日本語。状態ラベルと同じく、語彙の出どころはサーバー1つ（画面に書き写さない）
+      riskLabels: RISK_LABELS,
     stateBlocking: STATE_BLOCKING,
       registryReadErrors: readErrors,
       transcriptsIndexed: index.size,

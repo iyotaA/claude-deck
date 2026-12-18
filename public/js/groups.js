@@ -4,7 +4,7 @@
  * 描くのは `list.js`、拡大モーダルの「次の待ち」（`zoom.js`）も止まっている状態の集合をここから引く。
  *
  * 束は上から **あなたの番 → ピン留め → 実行中 → 終了 → そのほか。**
- * 枠「あなたの番」は**ボールの所在**の束で、許可・質問で止まっているものと返信待ちの両方が入る。
+ * 枠「あなたの番」は**ボールの所在**の束で、許可・質問で止まっているもの・質問されているもの・返信待ちが入る。
  * 左のレールの作業台のバッジ（止まっているものだけを数える。`nav.js` の `blockingCount`）とは
  * 別の数になるが、レールの札の名前は「止まっているもの N 件」と言っているので食い違わない。
  *
@@ -26,18 +26,47 @@
  *   states   入る状態。見出しの点と色はこの先頭の状態から引く（無ければ「不明」と同じ顔）
  *   icon     状態でない束（ピン留め）だけ。点の代わりに出す絵の名前（icons.js の鍵）
  *   wants    行の2行目に「何を求めているか」を出す束（止まっているものだけ）
+ *   question 行の2行目に「Claude の質問」（`row.question`）を出す束（質問されているものだけ）
+ *   when     states に入る行のうち、この束へ入れるものを絞る判定（無ければ states に入る行は全部）。
+ *            **同じ状態を2つ以上の束に分けるときだけ使う。**
  *   foldable 見出しの右に開け閉めを置き、たたんだ形で始める束（終了だけ）
  */
 
 /**
+ * 質問の1行。`row.question`（サーバーが返信待ちのときだけ入れる。最後の文、長ければ末尾側）が
+ * 文字で、空でなければそれ。無ければ null。
+ *
+ * **`row.asks` ではない。** あちらは画面から起こした実行の行で、許可要求カードの配列として使われている
+ * （同名で型が違うと、うっかり混ぜたときに黙って食い違う）。
+ * 束の判定（`when`）と、一覧の2行目の文字の出どころがこれ1つ。
+ *
+ * @param {object} row 一覧の行
+ * @returns {?string}
+ */
+export function questionOf(row) {
+  const a = row?.question;
+  return typeof a === 'string' && a.trim() ? a.trim() : null;
+}
+
+/**
  * 枠「あなたの番」の中の小見出し。上から手をつける順。
  *
- * **止まっているものを先に置く。** 答えないと1行も進まないので、返信待ち
+ * **止まっているものを先に置く。** 答えないと1行も進まないので、質問されているもの・返信待ち
  * （Claude は応答を返し終えていて、放っておいても壊れない）より急ぐ。
  * 2行目に何を求めているかを出すのも止まっている束だけ（返信待ちは求めているものが無い）。
+ *
+ * **「質問されている」と「返信待ち」は同じ状態（awaiting-reply）を2つに分けた束。**
+ * 質問されているものは「答えれば進む」ので、ただ次の指示を待っているだけのものより先に読む。
+ * 分け方は**束の定義に判定（`when`）を持たせる**形にした。
+ * - 画面側に「返信待ちを2つに割る」専用の分岐を足すと、`groupRows` の外に振り分けの判断が増える。
+ *   定義が持てば `groupRows` は表を前から当てるだけで、`list.js` も束の id で分岐せずに済む
+ * - 同じ状態の束は**最後の1つだけ `when` を持たない受け皿**にする（`test/groups.test.mjs` が見る）。
+ *   こうすると、どんな行も必ずちょうど1つの束に入る（落ちも重複も起きない）
+ * - 並びは先に当たったほうが勝つ。「質問されている」は「返信待ち」より前に置く
  */
 export const YOURS_GROUPS = [
   { id: 'stop', label: '許可・質問で止まっている', states: ['needs-answer', 'needs-plan-approval', 'needs-approval'], wants: true },
+  { id: 'asked', label: '質問されている', states: ['awaiting-reply'], question: true, when: (row) => questionOf(row) !== null },
   { id: 'reply', label: '返信待ち', states: ['awaiting-reply'] },
 ];
 
@@ -72,7 +101,7 @@ export const REST_GROUP = { id: 'rest', label: 'そのほか' };
 /**
  * 止まっている状態の集合。**`YOURS_GROUPS` の stop から作る**（手で書き写すと、
  * 状態を1つ足した日に枠と「次の待ち」が食い違う）。
- * 拡大モーダルの「← 前／次の待ち →」はこの顔ぶれを回る（返信待ちは回らない）。
+ * 拡大モーダルの「← 前／次の待ち →」はこの顔ぶれを回る（質問されている・返信待ちは回らない）。
  */
 export const STOP_STATES = new Set(YOURS_GROUPS.find((g) => g.id === 'stop').states);
 
@@ -92,7 +121,7 @@ export const STOP_STATES = new Set(YOURS_GROUPS.find((g) => g.id === 'stop').sta
  *
  * @param {object[]} rows 一覧の行（`state` と `pinned` だけを見る）
  * @returns {{
- *   yours: {stop: object[], reply: object[]},
+ *   yours: {stop: object[], asked: object[], reply: object[]},
  *   pinned: object[],
  *   groups: {group: object, rows: object[]}[],
  *   rest: object[],
@@ -104,7 +133,8 @@ export function groupRows(rows) {
   const groups = STATE_GROUPS.map((group) => ({ group, rows: [] }));
   const rest = [];
   for (const row of rows) {
-    const mine = YOURS_GROUPS.find((g) => g.states.includes(row.state));
+    // 前から順に当てて最初の1つへ。同じ状態の束は最後が when なしの受け皿なので、必ずどれかに入る
+    const mine = YOURS_GROUPS.find((g) => g.states.includes(row.state) && (!g.when || g.when(row)));
     if (mine) {
       yours[mine.id].push(row);
       continue;

@@ -17,6 +17,7 @@
  * | 状態の色と形 | `store.js` の `STATE_TONE`（`toneOf` / `colorOf`） |
  * | 状態の日本語 | `/api/sessions` の `meta.stateLabels` |
  * | 止まっているか | `/api/sessions` の `meta.stateBlocking` |
+ * | 止まっている操作の札（日本語と説明） | `/api/sessions` の `meta.riskLabels` |
  * | 群と種類の対応 | `timeline/kinds.js` の `KIND_MARK` ＋ `MARK_GROUPS` |
  * | 種類の日本語 | `timeline/kinds.js` の `KIND_LABELS` |
  * | 版 | `/api/update` の `current`（画面に版を出すのはここ1箇所） |
@@ -30,7 +31,7 @@
  * `timeline/` の中を外から直に import してよいのは、いま3箇所
  * （`store.js`・`detail-panels.js`・ここ）。あれは層0 の語彙なので向きは崩れない。
  */
-import { el } from './util.js';
+import { el, riskTag } from './util.js';
 import { icon } from './icons.js';
 import { dom } from './dom.js';
 import { closeOnBackdrop } from './modal.js';
@@ -38,6 +39,7 @@ import { store, SUMMARY_ORDER, STATE_TONE, toneOf, colorOf } from './store.js';
 import { KIND_LABELS, KIND_MARK, MARK_GROUPS } from './timeline/kinds.js';
 import { RATE_HOT, RATE_WARN, rateView, ringView } from './runs.js';
 import { rateRing } from './usage-chart.js';
+import { riskTagOf } from './wait-line.js';
 
 /**
  * 節の左ナビに差す絵。**この6つはここでしか使わない**ので、
@@ -174,6 +176,28 @@ function fillTags() {
 }
 
 /**
+ * 止まっている操作の札の見本。**日本語と説明は `meta.riskLabels` から組む**（画面側に語彙を持たない）。
+ * 札は実物と同じ部品（`util.js` の `riskTag`）。meta がまだ無い・labels が空なら段落ごと隠す
+ * （手で書いた見本を代わりに出さない。出すと、サーバーが分類を足した日に見本だけ古くなる）。
+ */
+function fillRisks() {
+  const labels = store.meta?.riskLabels;
+  const tags = Object.keys(labels && typeof labels === 'object' ? labels : {})
+    .map((key) => riskTagOf(key, labels))
+    .filter(Boolean);
+  dom.aboutRisks.replaceChildren();
+  dom.aboutRisks.hidden = tags.length === 0;
+  if (!tags.length) return;
+  dom.aboutRisks.append(el('strong', null, '止まっている操作の種類'),
+    document.createTextNode(' — 行の2行目と詳細の待ちに、字の札が付きます。'));
+  for (const t of tags) {
+    dom.aboutRisks.append(document.createElement('br'), riskTag(t), document.createTextNode(` ${t.tip}`));
+  }
+  dom.aboutRisks.append(document.createElement('br'),
+    document.createTextNode('札が無いものは、どれにも当てはまらなかったものです。'));
+}
+
+/**
  * 左のレールの枠の輪の凡例。**何 % で色が変わるかは `runs.js` の定数から作る**
  * （しきい値を2箇所に書くと、片方だけ直した日に凡例が嘘になる）。
  *
@@ -243,6 +267,7 @@ function open() {
   fillStates();
   fillKinds();
   fillTags();
+  fillRisks();
   fillMeters();
   fillVersion();
   dom.about.showModal();

@@ -188,7 +188,7 @@ CLAUDE_DECK_CLAUDE_BIN → PATH を走査 → %USERPROFILE%\.local\bin\claude.ex
 | `spec.mjs` | 起こしてよいか。どの argv を組むか | 無し |
 | `event.mjs` | 流れてきた1行を、画面に出せる出来事へどう畳むか | 無し |
 | `ledger.mjs` | いつ状態が変わるか。何を覚えて何を捨てるか | 無し（時刻も `now` で受ける） |
-| `ask.mjs` | 許可要求をどう見せるか。選んだ札から `updatedInput` をどう組むか | 無し（**状態も触らない**） |
+| `ask.mjs` | 許可要求をどう見せるか（行に載せる形 `askRow`。操作の種類 `risk` も載せる）。選んだ札から `updatedInput` をどう組むか | 無し（**状態も触らない**） |
 | `merge.mjs` | 起こした実行を一覧へどう混ぜるか | 無し（**データの向きが逆**。外から来た行を加工する） |
 | `dirs.mjs` | 登録してよいフォルダか。重複と上限 | `%LOCALAPPDATA%\ClaudeDeck\config.json` |
 | `rate.mjs` | 何も決めない。紙の形が読めるかだけ見る | `%LOCALAPPDATA%\ClaudeDeck\rate.json` |
@@ -591,6 +591,8 @@ Bash などを掴んだまま応じなかった子だけになる（実測でそ
 - **許可待ちを `waiting` に寄せない。** `waiting` は「1行送れば進む」状態で、`markInput()` がそれを前提に `running` へ戻す。許可待ちの子に user 行を送っても `control_response` を待ち続けるので、寄せると「送ったのに動かない」を再生産する
 - **`needs-permission` を `isChildDone` にも `isRunOver` にも入れない。** 子は生きて待っている。畳むと答えられなくなる
 - **pending が原文の `input` を持つのは `AskUserQuestion` のときだけ。** `allow` は `updatedInput` を省略でき、省略すれば CLI が元の入力を使う。他まで持つとリングに数MBが載る
+- **要求の操作の種類（`risk`）は `takeAsk` で受けた時点で決める**（`shared/tools.mjs` の `riskOf(toolName, input)`。ターミナルの行の `waitingFor.risk` と同じ判定）。質問以外は原文を捨てるので、あとからは決められない。`detail`（1行の要約）から組み直すこともできない … Bash は description が先に立つが、札は command で決まる。行には `askRow` が `risk` を載せ、画面は一覧の2行目と要求カードの札に使う
+- **run の行に `waitingFor` を入れない**（`merge.mjs` の `overlay()` / `synthRow()` は null のまま）。一覧の2行目は画面が `row.run.asks` の先頭から組む（`public/js/wait-line.js` の `wantsOf`）。`notify/watch.mjs` は `waitingFor.id` を通知の鍵に、`waitingFor.tool` / `detail` を本文に使うので、入れると鍵と本文が変わり、**質問の中身が Slack に流れる**（設定画面で「質問の中身は通知に載せません」と言っている）
 - **`updatedInput` を画面から素通ししない。** 組むのは質問の答え（`choices`）のときだけで、中身は `buildQuestionInput` が**台帳の持つ原文から**作る。素通しにすると、カードに出した Bash のコマンドと実際に走るコマンドを別にできてしまう＝**人が承認したものと違うものが動く**
 - **`choices` の鍵は番号（`askQuestions` が振る `key`）。** 質問文は表示のために `ASK_Q_MAX`（200字）で切ってあるので、鍵にすると長い質問が永久に答えられない。辞書の鍵に使う質問文は、答えを組むときに**原文から取り直す**
 - **選んだ札を選択肢と照合しない。** 「その他（自分で書く）」を残すため。読む側（`parse/digest/answers.mjs`）も自由記述を一人前の答えとして扱っている

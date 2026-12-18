@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  YOURS_GROUPS, STATE_GROUPS, PINNED_GROUP, REST_GROUP, STOP_STATES, groupRows,
+  YOURS_GROUPS, STATE_GROUPS, PINNED_GROUP, REST_GROUP, STOP_STATES, groupRows, questionOf,
 } from '../public/js/groups.js';
 import { STATE_BLOCKING } from '../src/parse/state.mjs';
 
@@ -39,14 +39,16 @@ const inGroup = (g, id) => g.groups.find((x) => x.group.id === id)?.rows ?? null
 
 /* ── 枠「あなたの番」 ─────────────────────────────────────── */
 
-test('止まっている状態の行は yours.stop、返信待ちは yours.reply に入る', () => {
+test('止まっている状態の行は yours.stop、質問されている返信待ちは yours.asked、残りの返信待ちは yours.reply に入る', () => {
   const g = groupRows([
     row('a', 'needs-answer'),
     row('b', 'needs-plan-approval'),
     row('c', 'needs-approval'),
     row('d', 'awaiting-reply'),
+    row('q', 'awaiting-reply', { question: 'どちらで進めますか？' }),
   ]);
   assert.deepEqual(ids(g.yours.stop), ['a', 'b', 'c']);
+  assert.deepEqual(ids(g.yours.asked), ['q']);
   assert.deepEqual(ids(g.yours.reply), ['d']);
   // 枠に入ったものは、ほかのどこにも出ない（同じ行が2か所に出ると aria-current が二重になる）
   assert.deepEqual(g.pinned, []);
@@ -59,9 +61,11 @@ test('ピンの付いた止まっている行・返信待ちの行は枠に入�
   const g = groupRows([
     row('s', 'needs-approval', { pinned: true }),
     row('w', 'awaiting-reply', { pinned: true }),
+    row('q', 'awaiting-reply', { pinned: true, question: 'いいですか？' }),
   ]);
   assert.deepEqual(ids(g.yours.stop), ['s']);
   assert.deepEqual(ids(g.yours.reply), ['w']);
+  assert.deepEqual(ids(g.yours.asked), ['q']);
   assert.deepEqual(g.pinned, []);
 });
 
@@ -105,11 +109,13 @@ test('並び順を変えない（入ってきた順のまま）', () => {
     row('e2', 'ended'),
     row('s1', 'needs-approval'),
     row('w2', 'awaiting-reply'),
+    row('q1', 'awaiting-reply', { question: 'どうしますか？' }),
     row('s2', 'needs-answer'),
     row('r2', 'running'),
   ]);
   assert.deepEqual(ids(g.yours.stop), ['s1', 's2']);
   assert.deepEqual(ids(g.yours.reply), ['w1', 'w2']);
+  assert.deepEqual(ids(g.yours.asked), ['q1']);
   assert.deepEqual(ids(inGroup(g, 'run')), ['r1', 'r2']);
   assert.deepEqual(ids(inGroup(g, 'done')), ['e1', 'e2']);
 });
@@ -123,7 +129,7 @@ test('入ってきた配列を書き換えない', () => {
 
 test('行が0本なら全部空', () => {
   const g = groupRows([]);
-  assert.deepEqual(g.yours, { stop: [], reply: [] });
+  assert.deepEqual(g.yours, { stop: [], asked: [], reply: [] });
   assert.deepEqual(g.pinned, []);
   assert.deepEqual(g.rest, []);
   for (const { group, rows } of g.groups) assert.deepEqual(rows, [], `${group.id} が空でない`);
@@ -131,18 +137,72 @@ test('行が0本なら全部空', () => {
 
 /* ── 表 ───────────────────────────────────────────────── */
 
-test('枠の小見出しは「許可・質問で止まっている」→「返信待ち」、枠の外は 実行中 → 終了', () => {
-  assert.deepEqual(YOURS_GROUPS.map((g) => g.id), ['stop', 'reply']);
-  assert.deepEqual(YOURS_GROUPS.map((g) => g.label), ['許可・質問で止まっている', '返信待ち']);
+test('枠の小見出しは「許可・質問で止まっている」→「質問されている」→「返信待ち」、枠の外は 実行中 → 終了', () => {
+  assert.deepEqual(YOURS_GROUPS.map((g) => g.id), ['stop', 'asked', 'reply']);
+  assert.deepEqual(YOURS_GROUPS.map((g) => g.label), ['許可・質問で止まっている', '質問されている', '返信待ち']);
   assert.deepEqual(STATE_GROUPS.map((g) => g.id), ['run', 'done']);
   // groups は表の順に全部並ぶ（空の見出しを出すかどうかは描く側が決める）
   assert.deepEqual(groupRows([]).groups.map((x) => x.group.id), ['run', 'done']);
 });
 
 test('同じ状態が2つの表（YOURS_GROUPS と STATE_GROUPS）に出ない', () => {
-  const all = [...YOURS_GROUPS, ...STATE_GROUPS].flatMap((g) => g.states);
-  const dup = all.filter((s, i) => all.indexOf(s) !== i);
-  assert.deepEqual(dup, [], `2つの見出しに出る状態がある（選ぶと aria-current が二重になる）: ${dup.join(' ')}`);
+  const yours = new Set(YOURS_GROUPS.flatMap((g) => g.states));
+  const dup = STATE_GROUPS.flatMap((g) => g.states).filter((s) => yours.has(s));
+  assert.deepEqual(dup, [], `2つの表に出る状態がある（選ぶと aria-current が二重になる）: ${dup.join(' ')}`);
+});
+
+test('枠の中で同じ状態を分けるときは、最後の1つ以外が when を持ち、最後は持たない', () => {
+  // 1つの行は**必ずちょうど1つ**の束に入る。groupRows は前から順に当てて最初の1つへ入れるので、
+  // 同じ状態の束の最後が when なしの受け皿でないと、どれにも入らない行ができる
+  const byState = new Map();
+  for (const g of YOURS_GROUPS) {
+    for (const s of g.states) byState.set(s, [...(byState.get(s) ?? []), g]);
+  }
+  for (const [state, groups] of byState) {
+    groups.forEach((g, i) => {
+      const last = i === groups.length - 1;
+      assert.equal(typeof g.when === 'function', !last, `${state} の ${g.id}: ${last ? '最後の束は when なし（受け皿）' : '手前の束は when あり'}`);
+    });
+  }
+});
+
+test('質問されている束は返信待ちの行だけを、row.question があるときだけ拾う（空・空白・文字でない値は返信待ちへ）', () => {
+  const g = groupRows([
+    row('ok', 'awaiting-reply', { question: 'どれにしますか？' }),
+    row('null', 'awaiting-reply', { question: null }),
+    row('none', 'awaiting-reply'),
+    row('empty', 'awaiting-reply', { question: '' }),
+    row('blank', 'awaiting-reply', { question: '  ' }),
+    row('num', 'awaiting-reply', { question: 3 }),
+    // **row.asks は画面から起こした実行の行で許可要求カードの配列として使われている**（質問の束とは無関係）
+    row('cards', 'awaiting-reply', { asks: [{ id: 'x', kind: 'tool' }], question: null }),
+    // 返信待ちでない行に question が付いていても、状態が先（止まっている束に入る）
+    row('stop', 'needs-approval', { question: 'なぜか付いている？' }),
+    row('run', 'running', { question: 'なぜか付いている？' }),
+  ]);
+  assert.deepEqual(ids(g.yours.asked), ['ok']);
+  assert.deepEqual(ids(g.yours.reply), ['null', 'none', 'empty', 'blank', 'num', 'cards']);
+  assert.deepEqual(ids(g.yours.stop), ['stop']);
+  assert.deepEqual(ids(inGroup(g, 'run')), ['run']);
+});
+
+test('どの組み合わせの行も、ちょうど1つの束に入る（重複も落ちもない）', () => {
+  const states = ['needs-answer', 'needs-plan-approval', 'needs-approval', 'awaiting-reply', 'running', 'ended', 'unknown', 'new-x'];
+  const questions = [undefined, null, '', 'Q？'];
+  const input = [];
+  for (const s of states) for (const a of questions) for (const p of [false, true]) input.push(row(`${s}|${a}|${p}`, s, { question: a, pinned: p }));
+  const g = groupRows(input);
+  const all = [
+    ...Object.values(g.yours).flat(), ...g.pinned, ...g.groups.flatMap((x) => x.rows), ...g.rest,
+  ].map((r) => r.sessionId);
+  assert.equal(all.length, input.length);
+  assert.equal(new Set(all).size, input.length, '同じ行が2つの束に出ている');
+});
+
+test('questionOf は質問の1行（前後の空白を落としたもの）か null を返す', () => {
+  assert.equal(questionOf({ question: ' どちらにしますか？ ' }), 'どちらにしますか？');
+  for (const v of [undefined, null, '', '   ', 7, {}]) assert.equal(questionOf({ question: v }), null);
+  assert.equal(questionOf(null), null);
 });
 
 test('STOP_STATES は YOURS_GROUPS の stop と同じ顔ぶれ', () => {
@@ -175,11 +235,12 @@ test('ピン留めとそのほかの束も groups.js が持つ（状態を持た
   assert.equal(new Set(ids).size, ids.length, `束の id が重なっている: ${ids.join(' ')}`);
 });
 
-test('開け閉めするのは終了だけ、2行目に何を求めているかを出すのは止まっているものだけ', () => {
+test('開け閉めするのは終了だけ、2行目に何を求めているかを出すのは止まっているもの、質問を出すのは質問されているものだけ', () => {
   // 描く側は id の文字列ではなく、この印を読んで分岐する
   const all = [...YOURS_GROUPS, ...STATE_GROUPS, PINNED_GROUP, REST_GROUP];
   assert.deepEqual(all.filter((g) => g.foldable).map((g) => g.id), ['done']);
   assert.deepEqual(all.filter((g) => g.wants).map((g) => g.id), ['stop']);
+  assert.deepEqual(all.filter((g) => g.question).map((g) => g.id), ['asked']);
 });
 
 /* ── 字面：上の帯と「残り N 件を出す」が戻っていない ─────────────── */

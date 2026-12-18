@@ -13,10 +13,35 @@
 誤判定を避けるための段階は次の順で見る。
 
 1. `AskUserQuestion` / `ExitPlanMode` の dangling … 「あなたを待つ」以外の用途が無いので即確定
-2. 登録簿の `status` が待ち系（`idle` / `waiting` 等）＋ 追記停止 … 従う
+2. 登録簿の `status` が待ち系（`idle` / `waiting` 等）＋ 追記停止 … 従う。**`waiting` で待っている操作（dangling）が無ければ質問待ち**（`plan` モードならプラン承認待ち。**どちらも `confident: false`**）。**`busy` のときは、assistant の発言で終わって静かでも返信待ちと決めず running**（メタ行を飛ばして見るようにした副作用の防止）。`idle` などはそのまま返信待ち（下の「実測 2.1.352」）
 3. 登録簿が `busy` ＋ 追記が直近 … 実行中
 4. ふつうのツールの dangling … 15秒（`APPROVAL_MS`）／長く走るものは60秒（`LONG_APPROVAL_MS`）止まっていれば承認待ち。**auto 系の権限モードではこの段そのものを使わない**（下の節）
 5. dangling 無し ＋ 末尾が assistant の発言 … 返信待ち
+
+**実測 2.1.352（2026-12-18）。** AskUserQuestion のダイアログを開いているあいだ、
+登録簿の `status` は `waiting` で、会話ログには `tool_use` がまだ書かれていない（答えたあとに結果とまとめて書かれる）。
+ターンが終わって止まっているだけなら `idle`。だから2の段で「`waiting` ＋ dangling 無し」を質問待ちに上げた
+（`needs-answer`。reason は「登録簿が waiting で、待っている操作がまだログに無い（質問か許可のダイアログを開いている）」）。
+**質問と断定しない（`confident: false`）。** 測れたのは AskUserQuestion だけで、MCP の問い合わせや
+サブエージェントの許可なども同じ形になりうる。止まっていること自体は CLI の証言なので、
+種類と `blocking`・通知はそのまま（`needs-answer` の通知に確信の条件は無い）。語は `DIALOG_STATUS` に置いてある。
+**測ったのは `waiting` だけ。** `waiting_for_input` など未測定の語は今までどおり返信待ちのまま。
+`plan` モードでは ExitPlanMode のダイアログの見え方が未測定で、プランの承認か質問か区別できないので
+`needs-plan-approval` を返す（reason は「プランの承認か質問を開いている」）。
+
+**末尾のメタ行。** 同じ版で、ターンが終わったあとの会話ログの末尾は uuid の無いメタの行が続く
+（`last-prompt ai-title mode permission-mode session-owner atis-latch bridge-session api-request-route`）。
+素の末尾を見ると `anchorId` が null になって通知の鍵が `fallback` に倒れ（2回目以降の返信待ちが鳴らない）、
+5の段（末尾が assistant の発言か）も外れる。そのため `deriveState` は **uuid を持つ最後の本流の行**を
+「会話の最後の行」として扱う。
+
+**`waitingFor.risk`** は止まっている操作の種類の札（`shared/tools.mjs` の `riskOf`。`irreversible` / `outward` / `readonly` / null）。
+「安全」とは言わない。通知の `snapshot()` には載せない。札の日本語は `shared/tools.mjs` の `RISK_LABELS`（`meta.riskLabels` で配る）。
+
+**`ask.mjs`（`lastQuestionOf`）** は返信待ちのうち質問しているもの（最後の発言の最後の段落のどこかに、文の区切りとしての「？」がある）を見分ける純関数。
+「？で終わる」だけでは「push していい？ コミットメッセージは〜にするつもり。」のような問い＋補足を落としていた（実測 2026-12-18 で +139 件・取り違え 0 件。数字と、やらなかった形は `ask.mjs` の頭）。
+引用の「？」（すぐあとが `」』"”’'`）・URL の「?」（半角はすぐあとが空白か段落の終わりのときだけ印）・インラインコードの中は拾わない。
+`view/sessions.mjs` が `awaiting-reply` の行にだけ `question`（string|null）を載せる（行の `asks` は画面から起こした実行の許可要求カードの配列で、別物）。200 字を超える段落は最後の問いの文の頭から返し（あとの補足が長ければ「…」で切る）、問いの文そのものが長ければ末尾側を残して頭に「…」。`meta.lastAssistantText` は 240 字で切れて文末が落ちるので使わず、tail の行から全文を取る。
 
 **抑えるのは4の段だけ。2の段（登録簿の証言）は抑えない。**
 

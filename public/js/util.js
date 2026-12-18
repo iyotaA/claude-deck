@@ -25,6 +25,23 @@ export function el(tag, className, text) {
   return node;
 }
 
+/**
+ * 止まっている操作の種類の札（取り返しがつかない／外へ出す／読むだけ）。
+ *
+ * 一覧の2行目と詳細の待ちのパネルが同じ形で出すので、組むのはここ1か所。
+ * **押せない札なので字だけ**（枠も面も無い。見た目は `list.css` の `.risk-tag`）。
+ * 段は `data-risk` に鍵を書くだけで、色は CSS が決める（ここで色を持たない）。
+ *
+ * @param {{key: string, text: string, tip: string}} risk `wait-line.js` の `riskTagOf` の結果
+ * @returns {HTMLElement}
+ */
+export function riskTag(risk) {
+  const tag = el('span', 'risk-tag', risk.text);
+  tag.dataset.risk = risk.key;
+  tag.title = risk.tip;
+  return tag;
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**

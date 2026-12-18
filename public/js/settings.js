@@ -38,7 +38,7 @@ import { EFFORT_LABELS, MODEL_FREE, modelHint, modelOptions, modelPick, modelVal
  * ここに置くのは「通知としてどう振る舞うか」の説明だけ。
  */
 const STATE_NOTES = {
-  'needs-answer': 'いまはほぼ鳴りません（Claude Code が質問中の行を書かないため）',
+  'needs-answer': '鳴ります（質問を開いて止まったと分かるため。質問の中身は通知に載せません）',
   'needs-approval': 'マスター判断で止まったときだけ',
   'awaiting-reply': '上の「返信待ち」の分だけ待ったら。実際に鳴るのはこれ',
 };
