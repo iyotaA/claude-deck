@@ -38,8 +38,10 @@
 **`waitingFor.risk`** は止まっている操作の種類の札（`shared/tools.mjs` の `riskOf`。`irreversible` / `outward` / `readonly` / null）。
 「安全」とは言わない。通知の `snapshot()` には載せない。札の日本語は `shared/tools.mjs` の `RISK_LABELS`（`meta.riskLabels` で配る）。
 
-**`ask.mjs`（`lastQuestionOf`）** は返信待ちのうち質問しているもの（最後の発言の最後の段落が「？」で終わる）を見分ける純関数。
-`view/sessions.mjs` が `awaiting-reply` の行にだけ `question`（string|null）を載せる（行の `asks` は画面から起こした実行の許可要求カードの配列で、別物）。長い段落は最後の文を返し、それでも長ければ末尾側を残して頭に「…」。`meta.lastAssistantText` は 240 字で切れて文末が落ちるので使わず、tail の行から全文を取る。
+**`ask.mjs`（`lastQuestionOf`）** は返信待ちのうち質問しているもの（最後の発言の最後の段落のどこかに、文の区切りとしての「？」がある）を見分ける純関数。
+「？で終わる」だけでは「push していい？ コミットメッセージは〜にするつもり。」のような問い＋補足を落としていた（実測 2026-12-18 で +139 件・取り違え 0 件。数字と、やらなかった形は `ask.mjs` の頭）。
+引用の「？」（すぐあとが `」』"”’'`）・URL の「?」（半角はすぐあとが空白か段落の終わりのときだけ印）・インラインコードの中は拾わない。
+`view/sessions.mjs` が `awaiting-reply` の行にだけ `question`（string|null）を載せる（行の `asks` は画面から起こした実行の許可要求カードの配列で、別物）。200 字を超える段落は最後の問いの文の頭から返し（あとの補足が長ければ「…」で切る）、問いの文そのものが長ければ末尾側を残して頭に「…」。`meta.lastAssistantText` は 240 字で切れて文末が落ちるので使わず、tail の行から全文を取る。
 
 **抑えるのは4の段だけ。2の段（登録簿の証言）は抑えない。**
 
