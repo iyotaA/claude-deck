@@ -78,7 +78,7 @@ function sayHint(sessionId, text) {
 }
 
 /**
- * 詳細の頭の右上に並べる操作のうち、ここが組むもの（コピー・次の一手・押した結果の一言）。
+ * 詳細の頭の右上に並べる操作のうち、ここが組むもの（コピー・引き継ぐ・次の一手・押した結果の一言）。
  *
  * ☆・✎・数値は `detail.js` が組んで前に並べる（ピンとメモは層2の `marks.js`、
  * 数値は右の紙の開け閉めで、どれも層1のここからは呼べない）。
@@ -92,9 +92,10 @@ function sayHint(sessionId, text) {
  * @param {object} row 一覧の行と同じ形のもの
  * @param {{kind: string, label: string, title: string, lead: boolean}|null} step
  *   次の一手（`next-step.js` の `nextStep` が決める）。出さないなら null
+ * @param {HTMLElement|null} [handoff] 「引き継ぐ」のボタン（層3の `handoff.js` が組む）。勧めないなら null
  * @returns {HTMLElement[]} 右上の群へ並べる順の節点
  */
-export function detailActions(row, step) {
+export function detailActions(row, step, handoff = null) {
   const out = [];
   const sessionId = row.sessionId;
   // 別のセッションへ移ったら、前の一言は期限の前でも捨てる
@@ -124,6 +125,8 @@ export function detailActions(row, step) {
     });
     out.push(copy);
   }
+
+  if (handoff) out.push(handoff);
 
   // 次の一手。押したときにやることは3つとも同じ（窓を前面に出す）。
   // **塗るかどうかは step.lead が決める**（入力欄があれば塗らない。1画面に塗った面は1つ）

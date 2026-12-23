@@ -63,6 +63,8 @@ export const LIVE_FIELDS = [
   'waitingFor', 'stateReason', 'stateConfident', 'statusRaw', 'alive', 'pid', 'run',
   // ピンとメモ。会話ログには無く、サーバーが一覧の行にだけ載せる（src/marks）
   'pinned', 'memo',
+  // 工程。動いているセッションの一覧の行にだけ載る（詳細の応答には無い）。引き継ぎを勧めるかを決める
+  'stage',
 ];
 
 /**
