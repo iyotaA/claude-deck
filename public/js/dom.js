@@ -53,13 +53,6 @@ export const dom = {
   memoClear: document.getElementById('memo-clear'),
   memoClose: document.getElementById('memo-close'),
   // 今日のまとめの窓と、その入口2つ（左のレール・書庫の頭）。today.js だけが使う
-  director: document.getElementById('director'),
-  directorOpen: document.getElementById('director-open'),
-  directorBody: document.getElementById('director-body'),
-  directorMsg: document.getElementById('director-msg'),
-  directorAgain: document.getElementById('director-again'),
-  directorClose: document.getElementById('director-close'),
-  directorCloseFoot: document.getElementById('director-close-foot'),
   today: document.getElementById('today'),
   todayOpen: document.getElementById('today-open'),
   archiveToday: document.getElementById('archive-today'),
@@ -90,6 +83,7 @@ export const dom = {
   modeArchive: document.getElementById('mode-archive'),
   modeUsage: document.getElementById('mode-usage'),
   modeGoals: document.getElementById('mode-goals'),
+  modeDirector: document.getElementById('mode-director'),
   listPane: document.getElementById('list-pane'),
   // 一覧の開閉。作業台（.deck）の左上に固定してあり、#list-pane の外に居る（drawer.js）
   listToggle: document.getElementById('list-toggle'),
@@ -117,6 +111,13 @@ export const dom = {
   archiveCount: document.getElementById('archive-count'),
   // 拡大モーダルの「作業台で開く」。書庫から開いたときだけ出す
   zoomWork: document.getElementById('zoom-work'),
+  // まとめ役。画面は director-tab.js、一覧の上の入口（directorOpen）は director.js
+  directorHead: document.getElementById('director-head'),
+  directorMsg: document.getElementById('director-msg'),
+  directorTime: document.getElementById('director-time'),
+  directorAsk: document.getElementById('director-ask'),
+  director: document.getElementById('director'),
+  directorOpen: document.getElementById('director-open'),
   // ゴール。画面は goals-tab.js、窓2つは goals.js
   goalsHead: document.getElementById('goals-head'),
   goalsOpen: document.getElementById('goals-open'),

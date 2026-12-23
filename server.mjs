@@ -239,6 +239,12 @@ const runner = createRunner();
 const director = createDirector();
 /** 走っているまとめ。重ねて押されたら相乗りさせる（2回ぶんの枠を使わない） */
 let briefing = null;
+/**
+ * まとめ役の画面に出すもの。`last` は最後の答え、`askingSince` は聞きはじめた時刻、`error` は直前の失敗。
+ * **メモリにだけ持つ**（会話の要約なので紙に残さない）。サーバーが持つのは、読み込み直しても
+ * 別の窓で開いても、もう一度枠を使わずに同じ答えを見返せるようにするため
+ */
+let directorState = { last: null, askingSince: null, error: null };
 let lastPayload = null;
 let lastSerialized = '';
 let refreshTimer = null;
@@ -690,7 +696,6 @@ async function handleGoal(req, res) {
  * まとめ役に聞く。動いているセッションを見渡して、中身と進め方の提案を返す。
  *
  * 材料を集めるのはここ（一覧・ゴール・最後の発言を合わせられるのはサーバーだけ）。
- * **答えが返るまで待たせる**（十数秒）。結果はどこにも残さない。
  */
 async function brief() {
   const { rows, meta } = withRuns(await computeSessions());
@@ -708,14 +713,31 @@ async function brief() {
   return { ...answer, status: 200, omitted, at: meta.now };
 }
 
-async function handleDirector(res) {
+/** まとめ役の様子を替えて、全部の窓へ流す */
+function setDirector(patch) {
+  directorState = { ...directorState, ...patch };
+  broadcast('director', directorState);
+}
+
+/** 1回聞いて、答えか失敗の理由を控える。失敗しても前の答えは消さない。**投げない** */
+async function runBrief() {
+  setDirector({ askingSince: Date.now(), error: null });
+  let r;
   try {
-    briefing ??= brief().finally(() => { briefing = null; });
-    const { status, ...body } = await briefing;
-    sendJson(res, status, body);
+    r = await brief();
   } catch (err) {
-    sendJson(res, 500, { ok: false, reason: errText(err) });
+    r = { ok: false, status: 500, reason: errText(err) };
   }
+  const { status, ok, reason, ...last } = r;
+  setDirector(ok ? { last, askingSince: null } : { askingSince: null, error: reason });
+  return { status, ok, reason };
+}
+
+/** 押されたとき。**答えが返るまで待たせる**（数十秒） */
+async function handleDirector(res) {
+  briefing ??= runBrief().finally(() => { briefing = null; });
+  const { status, ok, reason } = await briefing;
+  sendJson(res, status, { ok, reason, ...directorState });
 }
 
 async function handleSaveSettings(req, res) {
@@ -1499,7 +1521,7 @@ function handleWrite(req, res, pathname, url) {
     return;
   }
   if (pathname === '/api/director') {
-    handleDirector(res);
+    handleDirector(res).catch((err) => sendJson(res, 500, { ok: false, reason: errText(err) }));
     return;
   }
   if (pathname === '/api/reveal') {
@@ -1683,6 +1705,12 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/usage') {
     const q = [...url.searchParams].sort().map(([k, v]) => `${k}=${v}`).join('&');
     serveAsync(res, coalesce(`usage:${q}`, () => listUsage(parseUsageQuery(url.searchParams))));
+    return;
+  }
+
+  // まとめ役の最後の答え。**ここでは呼ばない**（枠を使うのは POST だけ）
+  if (pathname === '/api/director') {
+    sendJson(res, 200, { ok: true, ...directorState });
     return;
   }
 

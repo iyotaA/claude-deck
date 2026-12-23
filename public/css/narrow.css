@@ -107,7 +107,7 @@
   .is-list-open.is-insp-open .deck { grid-template-columns: minmax(0, 1fr); }
 
   /* 行は作業台のときだけ1行。**上の並びに混ぜない** … .is-list-open .deck（0,2,0）が後に読まれて
-     .is-archive / .is-usage / .is-goals の2行（頭と中身）に勝ち、一覧を開いたままモードを替えると
+     .is-archive / .is-usage / .is-goals / .is-director の2行（頭と中身）に勝ち、一覧を開いたままモードを替えると
      中身が頭に重なって切り替えが押せなくなる（実測） */
   .deck { grid-template-rows: minmax(0, 1fr); }
 
@@ -219,7 +219,8 @@
   /* 一覧があるのは作業台だけ。引き出しを開いたままモードを替えると、消えた一覧の膜だけが残って何も押せなくなる */
   .is-archive .scrim,
   .is-usage .scrim,
-  .is-goals .scrim { display: none; }
+  .is-goals .scrim,
+  .is-director .scrim { display: none; }
 
   /* 引き出しは 24rem しか無いので、行の置き場所を詰める。
      広い窓の 8.5rem のままだと、題のほうが半分ほどに押し潰される（実測） */

@@ -150,7 +150,7 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 
 `director/`（まとめ役）も末端で、`shared/` と `os/claude.mjs` しか import しない。材料（一覧・ゴール・最後の発言）を集めて渡すのは
 `server.mjs` の `brief()`。**押したときに1回だけ** `claude` を呼び、自動では呼ばない（このアプリに「開くだけで枠が減る」ものを作らない）。
-道具と利用者の設定を持たせず、答えはどこにも残さない。走っているあいだだけ登録簿に出るので、`listSessions` が起こしたフォルダ（`directorDir`）で外す。
+道具と利用者の設定を持たせず、答えは紙に残さず、見返せるように最後の1回ぶんを `server.mjs` がメモリに持つ（`directorState`）。走っているあいだだけ登録簿に出るので、`listSessions` が起こしたフォルダ（`directorDir`）で外す。
 
 入口は12。ここの名前と応答の形は変えない。
 
@@ -276,8 +276,9 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 | `GET /api/usage` | 数値の横断集計。`limit` `days` `model`。上限60件で切り詰め、切ったことを `scanLimited` で返す。日ごとの推移がどの日から全部数えてあるかを `scanFrom` で返す（決められなければ null） |
 | `GET /api/today` | 今日のまとめ。`ago`（0〜6日前）。その日に動いたセッションの決めたことと書き換えたファイル。**その日の行だけ**で digest を組み直す（全文の digest から拾うと前の日のぶんが混ざる）。上限60本で切り、切ったことを `scanLimited` で返す |
 | `GET /api/goals` | ゴールの並びと上限。紙が読めないときは空の並びと理由（`error`） |
+| `GET /api/director` | まとめ役の最後の答え（`last`）・聞いている最中か（`askingSince`）・直前の失敗（`error`）。**ここでは呼ばない**ので枠は減らない |
 | `GET /api/archive` | 書庫（終了したものも含む一覧）。`page` `per` `sort` `q` `deep` `project` `skill` `days`。置き場所とスキルの候補は `meta` に載る |
-| `GET /api/stream` | SSE。`sessions` / `tick` / `error` / `reveal` / `goals` イベント |
+| `GET /api/stream` | SSE。`sessions` / `tick` / `error` / `reveal` / `goals` / `director` イベント |
 | `GET /api/runs` | 画面から起こしたぶんの台帳。まだ会話ログが無い時期でも、ここには最初から出ている。枠の使用率（`rate`）は行ではなく**封筒に1つ**（アカウント共通の値なので） |
 | `GET /api/runs/options` | 起こすフォームの選択肢。cwd の候補・権限モード・**モデルの候補**・思考量・予算の範囲・CLI の様子・いまの本数 |
 | `GET /api/runs/events?from=<seq>` | 取りこぼしの穴埋め。SSE が切れているあいだの速報を拾う |
@@ -291,7 +292,7 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 | `POST /api/focus?pid=N` | ターミナルの窓を前面に出す |
 | `POST /api/marks` | ピンとメモを1件変える（`{ sessionId, pinned?, memo? }`。キーが無い＝触らない）。書いたら一覧を組み直して push する。長すぎるメモと 200 件を超える新しい1件は理由つきで断る |
 | `POST /api/goals` | ゴールを1つ変える（`op` = `create` / `update` / `check` / `close` / `delete` / `link`）。本文の上限は `GOAL_BODY_MAX`（32KB）。上限を超えたら理由つきで断る。書いたら SSE の `goals` で全部の窓へ流す |
-| `POST /api/director` | まとめ役に聞く。動いているセッション（上限20）の中身と進め方の提案を返す。**枠を使う**ので GET にしない（門番を通す）。答えが返るまで待たせる（十数秒。最長2分）。重なったら相乗り。上限で見なかった数は `omitted`、答えに出てこなかったものは `missing` |
+| `POST /api/director` | まとめ役に聞く。動いているセッション（上限20）の中身と進め方の提案を返す。**枠を使う**ので GET にしない（門番を通す）。答えが返るまで待たせる（5本で30秒弱、20本で1分弱。最長2分）。重なったら相乗り。応答は `GET` と同じ形で、始まりと終わりを SSE の `director` で全部の窓へ流す。上限で見なかった数は `last.omitted`、答えに出てこなかったものは `last.missing` |
 | `POST /api/reveal?session=<id>` | 開いている窓に「このセッションを出して」を速報（`reveal`）で伝える。Windows の通知を押したときにランチャが叩く。応答の `clients` は受け取った窓の数（0 ならランチャが `?session=` 付きで新しく開く） |
 | `POST /api/runs` | セッションを1本起こす。202 を返し、以降は速報で追う |
 | `POST /api/runs/:id/input` | 走っている（または待っている）ものへ1行送る |

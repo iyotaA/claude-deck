@@ -70,9 +70,9 @@ const key = (k, over = {}) => ({
 
 /* ── モードの名前とキー（出どころはここ1つ） ─────────────────────── */
 
-test('MODE_LIST は 作業台・書庫・数値・ゴール の順で、キーは 1〜4', () => {
-  assert.deepEqual(MODE_LIST.map((m) => m.id), ['work', 'archive', 'usage', 'goals']);
-  assert.deepEqual(MODE_LIST.map((m) => m.key), ['1', '2', '3', '4']);
+test('MODE_LIST は 作業台・書庫・数値・ゴール・まとめ役 の順で、キーは 1〜5', () => {
+  assert.deepEqual(MODE_LIST.map((m) => m.id), ['work', 'archive', 'usage', 'goals', 'director']);
+  assert.deepEqual(MODE_LIST.map((m) => m.key), ['1', '2', '3', '4', '5']);
 });
 
 test('MODE_LIST の名前は空でなく、重ならない', () => {
@@ -83,15 +83,16 @@ test('MODE_LIST の名前は空でなく、重ならない', () => {
 
 /* ── 数字キー ───────────────────────────────────────────── */
 
-test('1〜4 で 作業台・書庫・数値・ゴール へ移る', () => {
+test('1〜5 で 作業台・書庫・数値・ゴール・まとめ役 へ移る', () => {
   assert.equal(modeOfKey(key('1')), 'work');
   assert.equal(modeOfKey(key('2')), 'archive');
   assert.equal(modeOfKey(key('3')), 'usage');
   assert.equal(modeOfKey(key('4')), 'goals');
+  assert.equal(modeOfKey(key('5')), 'director');
 });
 
 test('ほかのキーでは移らない', () => {
-  assert.equal(modeOfKey(key('5')), null);
+  assert.equal(modeOfKey(key('6')), null);
   assert.equal(modeOfKey(key('a')), null);
   assert.equal(modeOfKey(key('0')), null);
 });

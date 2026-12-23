@@ -35,6 +35,7 @@ ESM なので**読み込み順を人が守る必要はない。** import が解�
 | 0 | `modal.js` | `<dialog>` の背面クリック（`closeOnBackdrop`） |
 | 0 | `update-banner.js` | 更新の帯に何を出すか（`bannerOf`）と、道中の段の様子（`STEPS` / `stepsOf`）。**import ゼロの純関数**なので Node からテストできる（`test/update-banner.test.mjs`） |
 | 0 | `usage-trend.js` | 数値の概要の札に添える新旧の差と推移（`halfTrend`）。読んだ窓を時刻で半分に割って比べる（前の窓は読まない）。**import ゼロの純関数**なので Node からテストできる（`test/usage-trend.test.mjs`） |
+| 0 | `director-text.js` | まとめ役の文を「。」で割る（`sentences`。かっこの中と短い言葉のあとでは割らない）。**import ゼロの純関数**なので Node からテストできる（`test/director-text.test.mjs`） |
 | 0 | `usage-days.js` | 数値モードの「日ごとの実消費」の線グラフに、どの日をどう描くか（`dayChartView`）。描くのはサーバーの境目（`meta.scanFrom`）から今日まで・その範囲で使わなかった日は 0・上限 30 日（`DAY_CHART_MAX`）・山（同じ量なら新しい日）・目盛りの間引き。「これより前は一部しか読んでいません」の一言（`partialNote`）と、描かないときの一言（`chartNote`。上の絞り込みで何を変えればそろう日が増えるかまで言う）・切ったときの一言（`clipNote`）もここ。日の鍵（`localDay`）はサーバーの `src/parse/usage.mjs` と同じ組み方の写し。日の名前（`dayLabel`）の言い方は `day-text.js` から借りる。**純関数**で、import は層0 の `day-text.js` だけなので Node からテストできる（`test/usage-days.test.mjs`。サーバーの `localDay` と突き合わせている） |
 | 0 | `today-md.js` | 今日のまとめを Markdown にする（`todayMarkdown`）と、画面とコピーで共有する言い方（`isQuiet` / `shortPath` / `spanText`・時刻の HH:MM `hm`。`hm` は離れてる間の変化（`away.js`）も借りる）。どの日を見るかの判断もここ（選べる範囲 `TODAY_AGO_MAX_UI`・丸め方 `clampAgo`・窓の題と日の選択肢の言い方 `agoDate` / `agoLabel`・前後の矢印の行き先と端 `agoSteps`）。「M/D（曜）」の組み方は `day-text.js` から借りる。**純関数**で、import は層0 の `day-text.js` だけなので Node からテストできる（`test/today-md.test.mjs`） |
 | 0 | `day-text.js` | 日付の言い方「M/D（曜）」（`dayText`）と曜日（`weekdayOf`）。今日のまとめの窓の題と日の選択肢（`today-md.js` の `agoDate`）と、数値モードの線グラフの日付（`usage-days.js` の `dayLabel` と目盛りの曜日）と、離れてる間の変化の「12/17（木）18:30 から」（`away.js` の `awaySpanText`）が同じ言い方になるよう、**組み方と曜日の表をここ1つに置く**（前は2枚が別々に持っていた）。**import ゼロの純関数**（`test/today-md.test.mjs` が2枚の呼び手と突き合わせている） |
@@ -59,6 +60,7 @@ ESM なので**読み込み順を人が守る必要はない。** import が解�
 | 2 | `resize.js` | 作業台の左右の幅（つまみのドラッグ）。**上下限は持たない** |
 | 2 | `marks.js` | ピン留めとメモの口（`setPin` / `openMemo`）とメモの窓（`#memo`）。頼むだけで、結果は次の一覧の push で戻る（**先に画面を書き換えない**） |
 | 2 | `goals.js` | ゴールの控え（`store.goals`）と、変える口（`sendGoal`）・書く窓（`#goal-form`）・入れる窓（`#goal-pick`）。応答と速報（SSE の `goals`）の並びを丸ごと受け取る（**先に画面を書き換えない**）。描き直しとゴールの画面へ移る口は `initGoals({ onChange, onOpen })` で差してもらう |
+| 2 | `director.js` | まとめ役の控えと、聞く口。答えを持つのはサーバー（最後の1回・メモリだけ）で、ここは届いたものを受け取る。**枠を使うのは `askDirector` だけ**で、画面へ移る・見返す・つなぎ直すでは聞かない |
 | 2 | `away-watch.js` | 離れてる間の変化の薄い殻。窓の合図（`visibilitychange` / `focus` / `blur` / `pagehide` / `pageshow` と 15 秒の時計）で離れた・戻ったを決めて `away.js` に時刻を渡し、返ってきた状態を持って `localStorage`（`LS.away`）に書く。口は `initAway`（main.js）・`noteRows`（stream.js）・`openAway`（session.js の `select`）・`ackAway` と `awayState`（list.js）。**判断は持たない**。描き直しと引き直しは `initAway({ onChange, onReturn })` で差してもらう（list.js と stream.js を import すると向きが逆になる）。合図が重なったときの回数・時計での頼み直し・`pagehide` で書くこと・弾かれたら書いたことにしないことは、`document` / `window` / `localStorage` / 時計を差し替えて Node で動かしている（`test/away-watch.test.mjs`） |
 | 2 | `runs.js` | 実行の台帳の保持。実行専用 SSE の購読（**速報は溜めない**。seq の水位だけ進める）。枠の使用率をどう出すかの判断（`rateView` → `ringView`。DOM を触らないので Node からテストできる） |
 | 2 | `timeline/` | 時系列。外からは `index.js` の1枚として見る |
@@ -74,10 +76,10 @@ ESM なので**読み込み順を人が守る必要はない。** import が解�
 | 6 | `list.js` | 稼働中の一覧（枠「あなたの番」→ ピン留め → 実行中 → 終了 → そのほか。振り分けは `groups.js`、ここは描くだけ。2行目は束の `wants`（何を求めているか＋操作の種類の札）・`question`（Claude の質問）の印で出し分け、束の id では分岐しない）と、左のレールに出す数（作業台の札の止まっている数 `renderRailBadge`・枠の輪 `renderRate`）。離れてる間の点と一覧の上の1行（`paintAway`。**組み直さずに塗る**。何を出すかは `away.js`） |
 | 7 | `archive.js` | 書庫モード（過去を探す）。カードの定型は `card.js` から借り、何を出すかは自分で持つ（`list.js` からは借りない） |
 | 7 | `today.js` | 今日のまとめの窓（`#today`）。入口は左のレール・書庫の頭のボタン・Ctrl+K の3つ。**新しいモードは作らない**。開いたときに `/api/today` を1回だけ引き、日を替えたら引き直す（日を替える口は日の選択・前の日・次の日の3つで、通る道は `setAgo` の1本） |
-| 7 | `director.js` | まとめ役の窓（`#director`）。入口は一覧の頭の下のボタンと Ctrl+K。聞くのは押したときの1回で、**前の答えがあれば開くだけでは聞き直さない**（枠を使うため）。提案を出すだけで、許可や返信はしない。聞いたあとに状態が変わったセッションはそう言う |
+| 7 | `director-tab.js` | まとめ役の画面（5つ目のモード）。報告書の形（全体 → 決めてほしいこと → 一覧の表 → 1本ずつの折りたたみ）。**組み直すのは答えが替わったときだけ**で、状態の字は `paintDirector` が塗り替える（毎秒作り直すと、開いた折りたたみが閉じる）。提案を出すだけで、許可や返信はしない |
 | 7 | `usage-tab.js` | 数値の横断（3つ目のモード）。誰からも import されない |
 | 7 | `goals-tab.js` | ゴールの画面（4つ目のモード）。誰からも import されない |
-| 7 | `mode.js` | モードの出し入れ（作業台・書庫・数値・ゴール）。札は左のレールにあり、`aria-current` と上のバーの題（`#page-title`）を付け替える。数字キー（1〜4）の配線もここ。**もとは `board.js`（監視盤）** |
+| 7 | `mode.js` | モードの出し入れ（作業台・書庫・数値・ゴール・まとめ役）。札は左のレールにあり、`aria-current` と上のバーの題（`#page-title`）を付け替える。数字キー（1〜5）の配線もここ。**もとは `board.js`（監視盤）** |
 | 7 | `stream.js` | SSE でつなぎ、届いた一覧を画面へ流す |
 | 7 | `settings.js` | 通知の設定モーダル |
 | 7 | `about.js` | このアプリの説明（凡例・キー操作・版）。器は設定モーダルから借りる |
@@ -102,12 +104,12 @@ ESM なので**読み込み順を人が守る必要はない。** import が解�
 3枚が共通で要る終わりの語（`RUN_OVER`）は層0 の `run-over.js` から借りる。前は層3の中で向きを作らないために
 3枚がそれぞれ書き写していた（`next-step.js` を入れて4枚）が、置き場所を層0 にすれば向きは下へ1本で済む。
 
-層7 の中の向きは4本。`palette.js` → `run-form.js` ／ `palette.js` → `mode.js` ／ `palette.js` → `today.js` ／ `palette.js` → `director.js`。
+層7 の中の向きは3本。`palette.js` → `run-form.js` ／ `palette.js` → `mode.js` ／ `palette.js` → `today.js`。
 どちらも片方向で、逆を足すと循環になる。
 （ここには長く「`stream.js` → `mode.js`」も並べてあったが、その import は存在しない。
 `mode.js` を見ているのは `palette.js` と `main.js` の2つだけ）
 `usage-tab.js` と `archive.js` は誰からも import されない（呼ぶのは `main.js` だけ）。
-`goals-tab.js` も同じ。書庫と数値とゴールを出す口は `initMode({ onArchive, onUsage, onGoals })` で外から差す。
+`goals-tab.js` と `director-tab.js` も同じ。書庫・数値・ゴール・まとめ役を出す口は `initMode({ onArchive, onUsage, onGoals, onDirector })` で外から差す。
 `mode.js` があちらを直に import すると、同じ層の中に向きが1本増える。
 `palette.js` は層7 のいちばん下流で、誰からも import されない（呼ぶのは `main.js` だけ）。
 
@@ -252,7 +254,7 @@ CSS は `public/css/` に平置き。`index.html` の `<link>` の並びが、�
 | `archive.css` | 書庫モード（骨格の組み替え・探す帯・結果のグリッド）と、その頭から開く今日のまとめの窓（`.today-win`） |
 | `usage-mode.css` | 数値モードの**骨格**（`.is-usage`。`archive.css` の `.is-archive` と同じ形）。`archive.css` の隣に置く — 骨格を組み替える2枚だから |
 | `goals.css` | ゴール（画面の骨格 `.is-goals`・カード・詳細の頭の1行 `.detail-goal`・書く窓と入れる窓） |
-| `director.css` | まとめ役の入口（一覧の頭の下）と窓の中身。窓の器は `archive.css` の `.today-win` を借りる |
+| `director.css` | まとめ役（画面の骨格 `.is-director`・報告書の形・一覧の頭の下の入口）。**箱で区切らない** … 区切りは余白と横罫で、面を塗るのは「決めてほしいこと」だけ |
 | `zoom.css` | 詳細ペインの拡大（器 ＋ 高さの上限を外す2行 ＋ 帯の拡大ボタン） |
 | `narrow.css` | 狭い窓向け（`@media (max-width: 860px)`）。左のレールを画面の下の横帯にする・一覧を引き出しにする・インスペクタを下から出す紙にする |
 
@@ -941,11 +943,11 @@ Markdown 化する前の同じ操作が 28.3〜34.5ms。**この操作は元か�
 **どのモードにいても、「止まっているセッションの数」と「行き先」が左の同じ場所に見える。**
 上のバーは「探す・起こす」だけに絞ってある。
 
-- **レールの並びは上から** 印（`deck`。飾りなので `aria-hidden`）→ 作業台 → 書庫 → 数値 → ゴール → 今日のまとめ →（空き）→ 枠の輪 → 区切り → 設定 → このアプリについて。器は `index.html`、絵は `main.js`、モードの札の名前と吹き出しは `mode.js`（`nav.js` の `MODE_LIST` から）が入れる
+- **レールの並びは上から** 印（`deck`。飾りなので `aria-hidden`）→ 作業台 → 書庫 → 数値 → ゴール → まとめ役 → 今日のまとめ →（空き）→ 枠の輪 → 区切り → 設定 → このアプリについて。器は `index.html`、絵は `main.js`、モードの札の名前と吹き出しは `mode.js`（`nav.js` の `MODE_LIST` から）が入れる
 - **モードの名前とキーの出どころは `nav.js` の `MODE_LIST` の1つ。** `store.js` の `MODES`・`palette.js` の名前・レールの札の `aria-label` と吹き出し・上のバーの題は、どれもここから作る。`index.html` に札の名前を書き写さない
 - **いまのモードの札は `aria-current="page"`。ほかの札からは属性ごと外す。** ナビゲーションなので `aria-pressed` は使わない。`role="tab"` も使わない（左の一覧が上下キーを使うので、矢印キーの契約を2つ置かない）
 - **作業台の札のバッジは止まっている数（`meta.stateBlocking` が真の状態）。** 一覧の枠「あなたの番」の件数（返信待ちも入れる）とは別の数で、札の名前が「止まっているもの N 件」と言うので食い違わない。面 `--hot`・字 `--bg`（7.09:1）。数字は飾り（`aria-hidden`）で、件数は札の `aria-label` と吹き出しが言う。**0 件と「まだ meta を受け取っていない」ときはバッジを出さない。** 名前のほうは分ける ―― 0 件なら「止まっているものはありません」、受け取る前は件数の言葉を付けない（「無い」と「まだ知らない」を同じ顔にしない）。書庫・数値のあいだも動かす（`stream.js` の `apply` が `renderRailBadge()` を毎回呼ぶ）
-- **数字キー `1` 〜 `4` で作業台・書庫・数値・ゴールへ移る。** 効かせないのは Ctrl / Meta / Alt を押しているとき・IME の変換中（`isComposing`）・焦点が入力欄（`input` `textarea` `select` と contenteditable）にあるとき・`<dialog>` が開いているとき。判断は `nav.js` の `modeOfKey`、DOM を測って渡すのは `mode.js`。いまと同じモードへのキーは何もしない（押しっぱなしで書庫を引き直さない）
+- **数字キー `1` 〜 `5` で作業台・書庫・数値・ゴール・まとめ役へ移る。** 効かせないのは Ctrl / Meta / Alt を押しているとき・IME の変換中（`isComposing`）・焦点が入力欄（`input` `textarea` `select` と contenteditable）にあるとき・`<dialog>` が開いているとき。判断は `nav.js` の `modeOfKey`、DOM を測って渡すのは `mode.js`。いまと同じモードへのキーは何もしない（押しっぱなしで書庫を引き直さない）
 - **吹き出しは `:hover` と `:focus-visible` で出す。** キーボードで来た人にも名前とキーが見える（`title` はどちらも満たさない）。改行を活かすので `white-space: pre`。**レールに `overflow` を持たせない** ―― 吹き出しはレールの外へはみ出して出るので、切ると消える
 - **枠の使用率は二重の輪。外が5時間の枠、内が7日の枠。真ん中は高いほうの数（% は付けない）。** 判断は `runs.js` の `rateView` → `ringView`、組むのは `usage-chart.js` の `rateRing`。説明モーダルの凡例も同じ部品で、見本の割合も同じ `rateView` → `ringView` に通して組む（色の段や真ん中の数を凡例の側で手で組まない）
   - 片方しか読めていないときは、読めていない輪は溝だけ残して弧を描かない。**外＝5時間・内＝7日の位置の意味を動かさない**（繰り上げると読み方が崩れる）。0% は長さ 0 の弧（丸い線端で点が出る）なので、読めていない輪と見分けが付く
