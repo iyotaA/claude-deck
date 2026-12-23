@@ -16,6 +16,7 @@
  * 作るかどうかは呼ぶ側の都合（書くときだけ作りたい）で変わるため。
  */
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** 書き込み先のフォルダ名。 */
 const APP_NAME = 'ClaudeDeck';
@@ -41,4 +42,29 @@ export function appDataDir(fallback, env = process.env) {
  */
 export function appDataFile(name, fallback, env = process.env) {
   return path.join(appDataDir(fallback, env), name);
+}
+
+/**
+ * まとめ役（`src/director/`）を起こすフォルダ。中には何も書かない。
+ *
+ * ここに置くのは、起こす側（`director/`）と一覧から外す側（`view/sessions.mjs`）が
+ * 同じ場所を指す必要があるため。
+ *
+ * @param {object} [env] 環境変数
+ * @returns {string}
+ */
+export function directorDir(env = process.env) {
+  const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  return path.join(appDataDir(appRoot, env), 'director');
+}
+
+/**
+ * まとめ役として起こしたセッションの cwd か。
+ *
+ * @param {unknown} cwd 登録簿の cwd
+ * @param {object} [env] 環境変数
+ */
+export function isDirectorCwd(cwd, env = process.env) {
+  // path.relative は Windows では大小を区別しない（ドライブ文字の大小が揺れても当たる）
+  return typeof cwd === 'string' && cwd !== '' && path.relative(directorDir(env), cwd) === '';
 }

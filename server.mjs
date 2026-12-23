@@ -51,6 +51,9 @@ import {
   loadMarks, saveMarks, validateMark, applyMark, withMarks, keepIds,
 } from './src/marks/index.mjs';
 import { loadGoals, saveGoals, applyGoal, GOAL_LIMITS } from './src/goals/index.mjs';
+import { createDirector } from './src/director/index.mjs';
+import { buildMaterial, pickRows } from './src/director/brief.mjs';
+import { readSaid } from './src/view/said.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, 'public');
@@ -232,6 +235,10 @@ let marks = loadMarks();
  * ここは「起こす・書く・止める」と速報の配り先だけを持つ。
  */
 const runner = createRunner();
+/** まとめ役。押されたときに1回だけ claude を呼ぶ */
+const director = createDirector();
+/** 走っているまとめ。重ねて押されたら相乗りさせる（2回ぶんの枠を使わない） */
+let briefing = null;
 let lastPayload = null;
 let lastSerialized = '';
 let refreshTimer = null;
@@ -677,6 +684,38 @@ async function handleGoal(req, res) {
   const payload = { ok: true, goals: r.goals, error: null, limits: GOAL_LIMITS };
   broadcast('goals', payload);
   sendJson(res, 200, { ...payload, id: r.id });
+}
+
+/**
+ * まとめ役に聞く。動いているセッションを見渡して、中身と進め方の提案を返す。
+ *
+ * 材料を集めるのはここ（一覧・ゴール・最後の発言を合わせられるのはサーバーだけ）。
+ * **答えが返るまで待たせる**（十数秒）。結果はどこにも残さない。
+ */
+async function brief() {
+  const { rows, meta } = withRuns(await computeSessions());
+  const { picked, omitted } = pickRows(rows);
+  if (!picked.length) return { ok: false, status: 409, reason: '動いているセッションがありません' };
+  // ゴールの紙が読めなくても、まとめは出せる（材料が1つ減るだけ）
+  const material = buildMaterial(picked, {
+    said: await readSaid(picked),
+    goals: loadGoals().goals,
+    riskLabels: meta.riskLabels,
+    stageLabels: meta.stageLabels,
+  });
+  const answer = await director.ask(material, picked);
+  if (!answer.ok) return { status: 502, ...answer };
+  return { ...answer, status: 200, omitted, at: meta.now };
+}
+
+async function handleDirector(res) {
+  try {
+    briefing ??= brief().finally(() => { briefing = null; });
+    const { status, ...body } = await briefing;
+    sendJson(res, status, body);
+  } catch (err) {
+    sendJson(res, 500, { ok: false, reason: errText(err) });
+  }
 }
 
 async function handleSaveSettings(req, res) {
@@ -1459,6 +1498,10 @@ function handleWrite(req, res, pathname, url) {
     handleGoal(req, res);
     return;
   }
+  if (pathname === '/api/director') {
+    handleDirector(res);
+    return;
+  }
   if (pathname === '/api/reveal') {
     handleReveal(res, url.searchParams.get('session'));
     return;
@@ -2058,6 +2101,7 @@ function shutdown(code = 0) {
   // 1段目の stdin を閉じるところまでは同期で始まり、行儀のよい相手はそれで終わる（実測 close code=0）。
   // 5秒に間に合わなかったぶんは、下の process.on('exit') が木ごと落とす
   runner.shutdown().catch(() => { /* 畳む途中の失敗は見送る */ });
+  director.shutdown().catch(() => { /* 同じ */ });
 
   // 助言として置いた紙なので、畳めるときは消しておく。
   // 消し損ねても読む側は /api/health で裏を取る作りなので、そこは致命にならない。
@@ -2088,7 +2132,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
  */
 process.on('exit', () => {
   let pids;
-  try { pids = runner.livePids(); } catch { return; }
+  try { pids = [...runner.livePids(), ...director.livePids()]; } catch { return; }
   for (const pid of pids) {
     try { killTreeSync(pid); } catch { /* もう居ない・権限が足りない */ }
   }
