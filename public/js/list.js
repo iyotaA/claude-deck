@@ -14,7 +14,7 @@ import { el, since, stamp, riskTag } from './util.js';
 import { store, colorOf, toneOf } from './store.js';
 import { dom } from './dom.js';
 import { YOURS_GROUPS, PINNED_GROUP, REST_GROUP, groupRows, questionOf } from './groups.js';
-import { wantsOf, wantsKey, noContentOf, riskTagOf } from './wait-line.js';
+import { wantsOf, wantsKey, noContentOf, riskTagOf, stageTagOf } from './wait-line.js';
 import { blockingCount, workName, workTip } from './nav.js';
 import { idleOf, headOf, visibleRows } from './rows.js';
 import { newestRateLimit, rateView, ringView, runFor } from './runs.js';
@@ -253,6 +253,15 @@ function buildRow(row, { inYours = false, wants = false, question = false } = {}
   }
   if (inYours && row.pinned) end.append(markIcon('star', 'pin-mark', 'ピン留め'));
   if (row.memo) end.append(markIcon('pencil', 'memo-mark', `メモ: ${row.memo}`, row.memo));
+  // 工程の札。動いているセッションにだけサーバーが語を載せる（終わった行には来ない）
+  const stage = stageTagOf(row, store.meta?.stageLabels);
+  if (stage) {
+    const tag = el('span', 'stage-tag', stage.text);
+    tag.title = stage.tip;
+    end.append(tag);
+    // 札のぶん題が痩せるので、置き場所のほうを短くする（list.css）
+    node.classList.add('has-stage');
+  }
   const idle = el('span', 'm', agoText(row));
   if (row.lastActivityAt) idle.title = stamp(row.lastActivityAt);
   end.append(idle);
@@ -427,13 +436,13 @@ function agoText(row) {
 
 /**
  * 行1本ぶんの鍵の材料。どの束の行でも共通のもの。
- * 「どの行が、どの状態で、どんな題で並んでいるか」と、行に出す印（ピン・メモ）。
+ * 「どの行が、どの状態で、どんな題で並んでいるか」と、行に出す印（ピン・メモ・工程の札）。
  *
  * @param {object} r 一覧の行
  * @returns {string}
  */
 function rowKey(r) {
-  return [r.sessionId, r.state, r.title ?? r.name ?? '', r.project ?? '', r.pinned ? 'p' : '', r.memo ?? ''].join(':');
+  return [r.sessionId, r.state, r.title ?? r.name ?? '', r.project ?? '', r.pinned ? 'p' : '', r.memo ?? '', r.stage ?? ''].join(':');
 }
 
 /**

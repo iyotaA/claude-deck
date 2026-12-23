@@ -172,6 +172,7 @@ function synthRow(run, now) {
     skills: [],
     agents: [],
     subagentCount: null,
+    stage: null,
     parseErrors: 0,
     logFile: null,
     logSize: null,

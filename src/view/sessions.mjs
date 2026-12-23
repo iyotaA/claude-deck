@@ -14,13 +14,18 @@ import { readTasks } from '../read/tasks.mjs';
 import { deriveState, STATE_RANK, STATE_LABELS, STATE_BLOCKING } from '../parse/state.mjs';
 import { extractMeta } from '../parse/meta.mjs';
 import { lastQuestionOf } from '../parse/ask.mjs';
+import { STAGE_LABELS, stageOf } from '../parse/stage.mjs';
 import { RISK_LABELS } from '../shared/tools.mjs';
 import { identity, stateFields } from './shape.mjs';
+import { createStageTracker } from './stages.mjs';
 
 /** 終了セッションを一覧に残す期間。 */
 export const RECENT_MS = 24 * 60 * 60 * 1000;
 /** 一覧に載せる最大件数。 */
 const MAX_ROWS = 60;
+
+/** 稼働中のセッションの工程。読んだ位置を覚えておくので、1つを使い回す。 */
+const stages = createStageTracker();
 
 /**
  * TODO の進みを一覧の行に載せる形へ畳む。**判断だけ。I/O を持たない。**
@@ -90,6 +95,11 @@ async function buildRow({ registry, transcript, now }) {
     subagentCount,
     // TODO の進み（todoSummary）。動いているセッションだけ。無ければ null
     todo,
+    // いまの工程（parse/stage.mjs の STAGE_LABELS の鍵）。動いているセッションだけ。
+    // 手がかりが無い・まだ読み終えていないときは null で、札を出さない
+    stage: registry?.alive === true && transcript
+      ? stageOf(stages.get(transcript), meta.permissionMode)
+      : null,
     parseErrors: tail.parseErrors ?? 0,
     logFile: transcript?.file ?? null,
     logSize: transcript?.size ?? null,
@@ -253,6 +263,7 @@ export async function listSessions(now = Date.now(), { keep = null } = {}) {
       stateLabels: STATE_LABELS,
       // 札の日本語。状態ラベルと同じく、語彙の出どころはサーバー1つ（画面に書き写さない）
       riskLabels: RISK_LABELS,
+      stageLabels: STAGE_LABELS,
     stateBlocking: STATE_BLOCKING,
       registryReadErrors: readErrors,
       transcriptsIndexed: index.size,
