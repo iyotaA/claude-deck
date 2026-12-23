@@ -167,7 +167,9 @@ test('git のオプションが並んでも固まらない（値つきと旗だ�
   // 直す前は -C が1つ増えるたびに試す道が増え、36 個で 26 秒かかった（実測）
   const from = performance.now();
   assert.equal(bash(`git${' -C'.repeat(2000)} x`), null);
-  assert.equal(bash(`git${' -C -c'.repeat(2000)} x`), null);
+  for (const o of ['-C -c', '--a', '--no-pager', '-p', '--', '---', '--git-dir', '--git-dir=x', '--work-tree y', '-C --a']) {
+    assert.equal(bash(`git${` ${o}`.repeat(2000)} x`), null, o);
+  }
   assert.ok(performance.now() - from < 1000);
   // オプションの値の場所にある語は動詞ではない
   assert.equal(bash('git -C push status'), null);

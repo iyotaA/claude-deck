@@ -130,9 +130,10 @@ const READONLY_TOOLS = new Set(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch']
  *
  * 後ろの枝（値を取らない旗）から、値を取る4つを**先読みで外してある**。外さないと `-C` を
  * 「値つき」とも「旗だけ」とも読めて、`git -C -c -C -c …` と並ぶだけで試す道が指数で増える。
+ * 旗の形も `--?[a-z-]+` と書かない（2つ目のハイフンをどちらが取るかで、`--a` が2通りに読める）。
  * 判定は一覧の毎秒経路でも走るので、1行でサーバーごと固まる。
  */
-const GIT = String.raw`\bgit(?:\s+(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+|\s+(?!(?:-C|-c|--git-dir|--work-tree)(?:\s|=))--?[a-z-]+)*\s+`;
+const GIT = String.raw`\bgit(?:\s+(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+|\s+(?!(?:-C|-c|--git-dir|--work-tree)(?:\s|=))-[a-z-]+)*\s+`;
 
 /**
  * 取り返しがつかない操作の表（方針。実測ではない）。
