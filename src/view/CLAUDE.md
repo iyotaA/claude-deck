@@ -14,6 +14,16 @@
 `waitingFor` に `risk`（`irreversible` / `outward` / `readonly` / null）。`meta` に `riskLabels`（`{語: {text, tip}}`。
 `stateLabels` の隣で、`shared/tools.mjs` の `RISK_LABELS` をそのまま渡す。語彙の出どころはサーバー1つ）。
 
+**工程の札（`row.stage`。段3）。** `planning` / `editing` / `reviewing` / `committed` / `pr-open` / null。
+日本語は `meta.stageLabels`（`parse/stage.mjs` の `STAGE_LABELS`）。**稼働中の行だけ**で、終わった行は必ず null。
+
+- 末尾 64KB では足りない（実測 2026-12-23：手がかりを持つ 117 本のうち映るのは 59 本）。
+  だから `view/stages.mjs` が初回だけ全文を読み、以後は増えたぶんだけ読む（`read/follow.mjs`）
+- **一覧の中で待たない。** `get()` は手元の値を返して続きを裏で読む。初めて見る行の札は次の更新で出る
+- `~/.claude` と一時フォルダへの書き込みは編集に数えない（コミットか PR のあとに編集へ戻った 59 回のうち 42 回がメモ書きだった）。
+  cwd の外は外さない（別のリポジトリを編集する使い方がある）
+- 見えないもの：Bash での書き換えと、別のターミナルで打ったコミット
+
 **`permissionMode` を `deriveState` へ渡すのは、呼ぶ側（ここ）の仕事。**
 `state.mjs` から `meta.mjs` を import すると `parse` の中に新しい辺ができるので、
 `sessions.mjs` と `detail.mjs` が `extractMeta` の結果から1項目だけ抜いて渡す。

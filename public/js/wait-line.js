@@ -34,6 +34,19 @@ export function riskTagOf(risk, labels) {
 }
 
 /**
+ * 工程の札（計画中・編集中・レビュー中・コミット済み・PR 済み）。
+ *
+ * 引き方は操作の種類の札と同じ（語はサーバーの `row.stage`、日本語は `meta.stageLabels`）。
+ *
+ * @param {object} row 一覧の行
+ * @param {?object} labels `meta.stageLabels`
+ * @returns {?{key: string, text: string, tip: string}} 出すものが無ければ null
+ */
+export function stageTagOf(row, labels) {
+  return riskTagOf(row?.stage, labels);
+}
+
+/**
  * `waitingFor` が無いときの一言。**文言の出どころはここ1か所**（一覧の2行目と詳細の待ちのパネルが引く）。
  *
  * **断定しない。** 登録簿が止まっていると言うだけでは、質問なのか許可なのかまでは分からない

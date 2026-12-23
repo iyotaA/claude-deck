@@ -503,6 +503,17 @@
 .risk-tag[data-risk="irreversible"] { color: var(--fg); font-weight: 700; }
 .risk-tag[data-risk="readonly"] { color: var(--fg-faint); font-weight: 400; }
 
+/* 工程の札（計画中・編集中・レビュー中・コミット済み・PR 済み）。経過の左に置く。
+   押せないので字だけ。色も足さない（工程は「あなたが何かすること」ではない）。経過と同じ添え物の段 */
+.row .stage-tag {
+  font-size: var(--fs-0);
+  color: var(--fg-faint);
+  white-space: nowrap;
+}
+
+/* 札がある行は、題の幅を守るために置き場所を先に譲らせる（全文は title にある） */
+.row.has-stage .p { max-width: 5.5rem; }
+
 /* いま何をしているか（TODO の進みと、いまの手）。空のときは hidden で消え、行は1行のまま。
    文字は js/list.js の refreshTimes() が差し替える（組み直さない） */
 .row .now[hidden] { display: none; }

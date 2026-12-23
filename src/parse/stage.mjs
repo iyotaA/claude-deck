@@ -1,0 +1,196 @@
+/**
+ * そのセッションがいまどの工程にいるか（一覧の札）。**純関数だけ。I/O を持たない。**
+ *
+ * 会話ログの行を先頭から順に食べさせ（`feedStage`）、最後に出た手がかりを覚えておく。
+ * 増えたぶんだけ食べさせれば続きから進むので、呼ぶ側（`view/stages.mjs`）は
+ * 全文を読み直さなくてよい。
+ *
+ * ── なぜ末尾 64KB では足りないか（実測 2026-12-23）──────────────
+ *
+ * 人が使ったセッション 153 本のうち手がかりを持つのは 117 本で、
+ * 末尾 64KB に映っていたのは 59 本だけだった。
+ *
+ * ── 手がかり ────────────────────────────────────────────
+ *
+ *   編集       Edit / Write / NotebookEdit が成功した
+ *   レビュー   レビュー系のスキルを呼んだ（コマンドで打ったものも）
+ *   コミット   git commit が成功した
+ *   PR         gh pr create が成功した
+ *
+ * いちばん新しいものが勝つ。無ければ null（札を出さない。「不明」とは言わない）。
+ *
+ * **見えないもの。** Bash の `sed` やリダイレクトでの書き換えと、別のターミナルで打ったコミット。
+ * 札は「ログに残った最後の手がかり」であって、作業ツリーの状態ではない。
+ */
+import { isMainline, slashCommandOf, toolResults, toolUses } from './entries.mjs';
+
+/**
+ * 札の日本語。**語彙の出どころはここ1つ**（`listSessions` の `meta.stageLabels` で画面へ配る）。
+ */
+export const STAGE_LABELS = Object.freeze({
+  planning: Object.freeze({ text: '計画中', tip: 'プランモードで動いています' }),
+  editing: Object.freeze({ text: '編集中', tip: '最後の手がかりはファイルの編集です（コミットはまだ見えていません）' }),
+  reviewing: Object.freeze({ text: 'レビュー中', tip: '最後の手がかりはレビューのスキルの呼び出しです' }),
+  committed: Object.freeze({ text: 'コミット済み', tip: '最後の手がかりは git commit です。Bash での書き換えは見えません' }),
+  'pr-open': Object.freeze({ text: 'PR 済み', tip: '最後の手がかりは gh pr create です。マージされたかは見ていません' }),
+});
+
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
+
+/**
+ * コマンドの頭。`(` `{` `&` と環境変数の前置きだけ読み飛ばす。
+ * **頭に縛る**のは、`grep "git commit"` のような「文字列として出てくるだけ」を拾わないため。
+ */
+const HEAD = String.raw`^[\s({&]*(?:\w+=\S*\s+)*`;
+const COMMIT_RE = new RegExp(
+  `${HEAD}git(?:\\s+(?:-C|-c|--git-dir|--work-tree)(?:\\s+|=)(?:"[^"]*"|'[^']*'|\\S+)|\\s+--?[a-z-]+)*\\s+commit(?![-\\w])`,
+);
+const PR_RE = new RegExp(`${HEAD}gh\\s+pr\\s+create\\b`);
+
+/** ヒアドキュメント。目印の行の残り（`<<'EOF' && git push`）はコマンドなので残す。 */
+const HEREDOC_RE = /<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\2(?=\r?\n|$)/g;
+/** PowerShell のヒア文字列。 */
+const HERESTRING_RE = /@(['"])\r?\n[\s\S]*?\n\1@/g;
+const QUOTED_RE = /"(?:\\.|[^"\\])*"|'[^']*'/g;
+
+/**
+ * 実行されない文字（貼り付けた本文と引用の中身）を抜く。
+ *
+ * 抜かないと、`cat > a.mjs <<'EOF'` で書いたファイルの中の `gh pr create` を、
+ * 打ったコマンドとして数える（実測 2026-12-23。このファイル自身を書いたときに踏んだ）。
+ *
+ * @param {string} command
+ * @returns {string}
+ */
+function withoutText(command) {
+  return command.replace(HEREDOC_RE, '$3').replace(HERESTRING_RE, '""').replace(QUOTED_RE, '""');
+}
+
+/**
+ * シェルの1回の呼び出しが、どの工程を終わらせるか。1回で両方やったら PR が勝つ（後の工程）。
+ *
+ * @param {*} command Bash / PowerShell の command
+ * @returns {'committed'|'pr-open'|null}
+ */
+function shellStage(command) {
+  if (typeof command !== 'string') return null;
+  const parts = withoutText(command).split(/&&|\|\||[;|\n]/);
+  if (parts.some((p) => PR_RE.test(p) && !/\s--dry-run\b/.test(p))) return 'pr-open';
+  if (parts.some((p) => COMMIT_RE.test(p) && !/\s--dry-run\b/.test(p))) return 'committed';
+  return null;
+}
+
+/**
+ * レビュー系のスキルか。名前の最後の区切り（`plugin:skill` の後ろ）を `-` で割って `review` があれば当たり。
+ * `review-request`（レビューを頼む文面を作るもの）はレビューそのものではないので外す。
+ *
+ * @param {*} name スキルかコマンドの名前
+ * @returns {boolean}
+ */
+export function isReviewSkill(name) {
+  if (typeof name !== 'string') return false;
+  const last = name.replace(/^\//, '').split(':').pop().toLowerCase();
+  return last.split('-').includes('review') && !last.endsWith('review-request');
+}
+
+/** パスを比べられる形にする（区切りと大小をそろえる）。 */
+function normPath(p) {
+  return p.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
+}
+
+/**
+ * まだ何も読んでいない状態を作る。
+ *
+ * `ignoreDirs` の下への書き込みは編集に数えない。実測で、コミットか PR のあとに編集へ戻った
+ * 59 回のうち 42 回が `~/.claude` か一時フォルダへのメモだった。数えると、PR を出したあとの
+ * メモ1枚で「編集中」へ逆戻りする。**cwd の外を丸ごと外すことはしない**
+ * （別のリポジトリを編集する使い方があり、そちらは本物の編集）。
+ *
+ * @param {{ignoreDirs?: string[]}} [opts]
+ * @returns {{stage: string|null, pending: Map<string, string>, ignore: string[]}}
+ */
+export function createStage({ ignoreDirs = [] } = {}) {
+  return { stage: null, pending: new Map(), ignore: ignoreDirs.map((d) => `${normPath(d)}/`) };
+}
+
+/**
+ * その呼び出しが成功したら、どの工程になるか。
+ *
+ * @param {{name: string, input: object}} use
+ * @param {string[]} ignore 編集に数えない置き場所
+ * @returns {string|null}
+ */
+function stageOfUse({ name, input }, ignore) {
+  if (EDIT_TOOLS.has(name)) {
+    const file = input?.file_path ?? input?.notebook_path;
+    if (typeof file !== 'string') return null;
+    const target = normPath(file);
+    return ignore.some((dir) => target.startsWith(dir)) ? null : 'editing';
+  }
+  if (SHELL_TOOLS.has(name)) return shellStage(input?.command);
+  return null;
+}
+
+/**
+ * その行を JSON に直す値打ちがあるか。**ここで大半を落とす**（ツール結果は1行で数MBになる）。
+ *
+ * 結果の行は、待っている呼び出しの id を含むものだけ通す。
+ *
+ * @param {ReturnType<typeof createStage>} state
+ * @param {string} line 会話ログの1行（生の文字列）
+ * @returns {boolean}
+ */
+export function mayMatter(state, line) {
+  if (line.includes('"tool_use"') && /"(?:Edit|Write|NotebookEdit|Skill)"|\bcommit\b|\bpr\s+create\b/.test(line)) return true;
+  if (state.pending.size > 0 && line.includes('"tool_result"')) {
+    for (const id of state.pending.keys()) if (line.includes(id)) return true;
+  }
+  return line.includes('<command-name>');
+}
+
+/**
+ * 1行ぶん進める。`state` をその場で書き換える。
+ *
+ * 編集とコミットと PR は**結果が返って成功したとき**に数える（断られた編集・失敗したコミットを数えない）。
+ * レビューは始まった時点で数える（終わりを示す行が無い）。
+ *
+ * @param {ReturnType<typeof createStage>} state
+ * @param {object} entry 会話ログの1行
+ */
+export function feedStage(state, entry) {
+  if (!entry || !isMainline(entry)) return;
+
+  if (entry.type === 'assistant') {
+    for (const use of toolUses(entry)) {
+      if (use.name === 'Skill') {
+        if (isReviewSkill(use.input?.skill)) state.stage = 'reviewing';
+        continue;
+      }
+      const next = stageOfUse(use, state.ignore);
+      if (next && typeof use.id === 'string') state.pending.set(use.id, next);
+    }
+    return;
+  }
+
+  for (const res of toolResults(entry)) {
+    const next = state.pending.get(res.id);
+    if (!next) continue;
+    state.pending.delete(res.id);
+    if (!res.isError) state.stage = next;
+  }
+
+  const slash = slashCommandOf(entry);
+  if (slash && isReviewSkill(slash.command)) state.stage = 'reviewing';
+}
+
+/**
+ * 札に出す語。プランモードは「いまのモード」そのものなので、過去の手がかりより強い。
+ *
+ * @param {string|null} stage ログから読んだ最後の手がかり
+ * @param {string|null} permissionMode いまの権限モード
+ * @returns {string|null} `STAGE_LABELS` の鍵。手がかりが無ければ null
+ */
+export function stageOf(stage, permissionMode) {
+  return permissionMode === 'plan' ? 'planning' : stage ?? null;
+}
