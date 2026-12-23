@@ -39,7 +39,7 @@ import {
 import { applyRunDefaults, loadRunDefaults, saveRunDefaults } from './src/run/defaults.mjs';
 import { loadUpdateState, parseUpdateState } from './src/update/state.mjs';
 import { loadStartupState, parseStartupState } from './src/startup/state.mjs';
-import { isTrustedWrite } from './src/shared/origin.mjs';
+import { isTrustedWrite, isLocalAuthority } from './src/shared/origin.mjs';
 import { decidePortClash, VIA_LAUNCHER, VIA_MANUAL } from './src/shared/portclaim.mjs';
 import { VERSION } from './src/shared/appinfo.mjs';
 import {
@@ -1600,6 +1600,14 @@ const server = http.createServer((req, res) => {
   // 読み取り以外はすべて門番を通す。窓の前面化も設定の保存も同じ扱いにする
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     handleWrite(req, res, pathname, url);
+    return;
+  }
+
+  // 読み取りも、宛名（Host）が自分でなければ返さない（DNS 再バインド対策）。
+  // 他所のページが自分のドメインの向き先を 127.0.0.1 に変えると、ブラウザからは同じ出どころに見え、
+  // 会話の一覧も詳細も読めてしまう（実測で `Host: evil.example:4317` に一覧を丸ごと返していた）
+  if (!isLocalAuthority(req.headers.host, boundPort)) {
+    sendJson(res, 403, { ok: false, reason: 'host が一致しません' });
     return;
   }
 
