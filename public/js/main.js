@@ -10,14 +10,14 @@
  * 依存は上から下へ一方向にだけ流す。逆向きに import したくなったら置き場所が間違っている。
  *   層0  util.js / perf.js / timeline/kinds.js / nav.js / groups.js / away.js   誰にも依存しない
  *   層1  store.js（kinds.js を直に見る）/ panel.js / detail-head.js / usage-chart.js
- *   層2  rows.js / drawer.js / zoom.js / resize.js / runs.js / away-watch.js /
+ *   層2  rows.js / drawer.js / zoom.js / goals.js / resize.js / runs.js / away-watch.js /
  *        timeline/（外からは index.js の1枚として見る）
  *   層3  detail-wait.js / detail-panels.js / agents.js / usage-panel.js /
  *        run-view.js / run-resume.js
  *   層4  detail.js
  *   層5  session.js
  *   層6  list.js
- *   層7  archive.js / usage-tab.js / mode.js / stream.js / settings.js /
+ *   層7  archive.js / usage-tab.js / goals-tab.js / mode.js / stream.js / settings.js /
  *        update.js / run-form.js / palette.js
  *   層8  このファイル
  *
@@ -69,7 +69,9 @@ import { initToday } from './today.js';
 import { showUsage, initUsageTab } from './usage-tab.js';
 import { initMode, setMode } from './mode.js';
 import { select, detailCache } from './session.js';
-import { setLive, fetchOnce, connect, onReveal } from './stream.js';
+import { initGoals } from './goals.js';
+import { initGoalsTab, showGoals, renderGoals, revealGoal } from './goals-tab.js';
+import { setLive, fetchOnce, connect, onReveal, onRows } from './stream.js';
 import { initSettings } from './settings.js';
 import { initAbout } from './about.js';
 import { initUpdate } from './update.js';
@@ -140,7 +142,22 @@ initUsageTab({ onPick: () => openZoom() });
 // 押される前にモードが当たっていないと最初の1回が空振りする。
 // 数値モードの中身は usage-tab.js にあるので、出す口だけを差す
 // （mode.js があちらを import すると、同じ層7 に向きが1本増える）
-initMode({ onUsage: showUsage, onArchive: showArchive });
+initGoalsTab({ onPick: () => openZoom() });
+initMode({ onUsage: showUsage, onArchive: showArchive, onGoals: showGoals });
+// ゴール。変わったら、詳細の頭の1行とゴールの画面を描き直す。
+// 詳細の頭からゴールの画面へ移るときは、拡大していたら先に畳む（「作業台で開く」と同じ順）
+initGoals({
+  onChange: () => {
+    renderDetailIfNeeded();
+    renderGoals();
+  },
+  onOpen: (id) => {
+    closeZoom();
+    setMode('goals');
+    revealGoal(id);
+  },
+});
+onRows(renderGoals);
 initSettings();
 initAbout();
 initUpdate();
@@ -224,6 +241,7 @@ dom.navrailLogo.append(icon('deck', 24));
 dom.modeWork.prepend(icon('work', 20));
 dom.modeArchive.append(icon('archive', 20));
 dom.modeUsage.append(icon('chart', 20));
+dom.modeGoals.append(icon('goal', 20));
 dom.todayOpen.append(icon('today', 20));
 dom.settingsOpen.append(icon('gear', 20));
 dom.aboutOpen.append(icon('info', 20));

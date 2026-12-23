@@ -12,6 +12,7 @@ import { loadDetail } from './session.js';
 import { renderDetailIfNeeded } from './detail.js';
 import { isZoomed, syncZoomWaits } from './zoom.js';
 import { getJson } from './api.js';
+import { takeGoals, loadGoals } from './goals.js';
 
 const initialSession = query.get('session');
 let firstApply = true;
@@ -72,6 +73,8 @@ function apply(payload) {
       renderDetailIfNeeded();
       loadDetail(store.selected, { silent: true });
     }
+    // ゴールの画面は、紐づけたセッションの状態を一覧の行から出している（窓口は叩かない）
+    rowsHook();
     return;
   }
   renderList();
@@ -136,6 +139,14 @@ export function onReveal(fn) {
   revealHook = fn;
 }
 
+/** 作業台でないときに一覧が届いたら呼ぶ口。main.js がゴールの画面の描き直しを差す（上の revealHook と同じ理由） */
+let rowsHook = () => {};
+
+/** @param {() => void} fn */
+export function onRows(fn) {
+  rowsHook = fn;
+}
+
 export function connect() {
   let source;
   try {
@@ -147,7 +158,18 @@ export function connect() {
     return;
   }
 
-  source.addEventListener('open', () => setLive('on', 'つながっています'));
+  source.addEventListener('open', () => {
+    setLive('on', 'つながっています');
+    // 切れているあいだに別の窓で変えたゴールは速報で届いていないので、つながるたびに引き直す
+    loadGoals();
+  });
+  source.addEventListener('goals', (ev) => {
+    try {
+      takeGoals(JSON.parse(ev.data));
+    } catch {
+      /* 壊れたフレームは捨てる */
+    }
+  });
   source.addEventListener('sessions', (ev) => {
     setLive('on', 'つながっています');
     try {

@@ -45,6 +45,8 @@ import { headOf, detailErrorNow } from './rows.js';
 import { panel } from './panel.js';
 import { detailActions, summaryBlock } from './detail-head.js';
 import { setPin, openMemo } from './marks.js';
+import { goalFor, openGoal, openGoalPick } from './goals.js';
+import { progressText } from './goal-view.js';
 import { waitingBlock } from './detail-wait.js';
 import {
   decisionsPanel, todoPanel, compactionPanel, timelinePanel, filesPanel, basicsPanel,
@@ -258,6 +260,7 @@ function detailKeyOf() {
     // ピンとメモ。頭の ☆ とメモの文に出る。混ぜないと付けても頭が古いまま
     row?.pinned ? 'pin' : '',
     row?.memo ?? '',
+    goalStamp(),
     // 止まっている操作の種類の札も出すので混ぜる（変わったのに鍵が同じだと古い札が残る）
     w ? `${w.tool ?? ''}${w.detail ?? ''}${w.risk ?? ''}` : '',
     // 数値は詳細より遅れて届く。入れておかないと、届いてもパネルが出ない。
@@ -677,6 +680,12 @@ export function renderDetail() {
 }
 
 /** 詳細の題名。一覧の行と同じ順で拾う */
+/** 頭に出すゴールのぶんだけの鍵。混ぜないと、入れても頭が古いまま */
+function goalStamp() {
+  const g = goalFor(store.selected);
+  return g ? [g.id, g.title, progressText(g), g.closedAt].join('|') : '';
+}
+
 function titleOf(row) {
   return row.title ?? row.name ?? row.sessionId;
 }
@@ -747,9 +756,24 @@ function renderHead(row, composer) {
 
   const step = nextStep(row, { runState: runFor(row.sessionId)?.state ?? null, composer });
   const act = el('div', 'detail-actions');
-  act.append(pinButton(row), memoButton(row), inspButton(), ...detailActions(row, step));
+  act.append(pinButton(row), memoButton(row), goalButton(row), inspButton(), ...detailActions(row, step));
   top.append(main, act);
   inner.append(top);
+
+  // どのゴールのためのセッションか。押すとゴールの画面へ（入れ替え・外すは右上の旗）
+  const goal = goalFor(row.sessionId);
+  if (goal) {
+    const btn = el('button', 'detail-goal');
+    btn.type = 'button';
+    btn.dataset.refocus = 'goal-line';
+    btn.title = `ゴールの画面で見る: ${goal.title}`;
+    btn.append(el('span', 'k', goal.closedAt === null ? 'ゴール' : 'ゴール（閉じた）'), el('span', 'name', goal.title));
+    const p = progressText(goal);
+    if (p) btn.append(el('span', 'n', p));
+    btn.append(icon('chevron', 12));
+    btn.addEventListener('click', () => openGoal(goal.id));
+    inner.append(btn);
+  }
 
   // メモは群の下に1行で出す（書くのは ✎ の窓）。全文は title 属性
   if (row.memo) {
@@ -831,6 +855,22 @@ function memoButton(row) {
   btn.setAttribute('aria-label', btn.title);
   btn.append(icon('pencil', 15));
   btn.addEventListener('click', () => openMemo({ sessionId: row.sessionId, memo: row.memo, title: titleOf(row) }));
+  return btn;
+}
+
+/**
+ * ゴールの旗。どのゴールに入れるかを選ぶ窓を開く。
+ * @param {object} row
+ * @returns {HTMLElement}
+ */
+function goalButton(row) {
+  const btn = el('button', 'ibtn');
+  btn.type = 'button';
+  btn.dataset.refocus = 'goal';
+  btn.title = goalFor(row.sessionId) ? 'ゴールを替える・外す' : 'ゴールに入れる';
+  btn.setAttribute('aria-label', btn.title);
+  btn.append(icon('goal', 15));
+  btn.addEventListener('click', () => openGoalPick({ sessionId: row.sessionId, title: titleOf(row) }));
   return btn;
 }
 

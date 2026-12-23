@@ -35,6 +35,7 @@ import { openRunForm } from './run-form.js';
 import { setMode } from './mode.js';
 import { closeOnBackdrop } from './modal.js';
 import { setPin, openMemo } from './marks.js';
+import { goalFor, openGoalForm, openGoalPick } from './goals.js';
 import { openToday } from './today.js';
 import { MODE_LIST } from './nav.js';
 import { canFocusTerminal } from './next-step.js';
@@ -49,6 +50,8 @@ const MODE_WORDS = {
     hay: 'モード archive 過去 探す 検索 アーカイブ' },
   usage: { name: '数値へ移る', desc: '何にトークンを使ったかを横断で見る',
     hay: 'モード usage トークン 集計 横断 スキル' },
+  goals: { name: 'ゴールへ移る', desc: '何が揃ったら終わりかと、そのために動いているセッションを見る',
+    hay: 'モード goal 目標 完了条件' },
 };
 
 // モードの札。**二値に畳まない。** 三項で「監視盤か作業台か」と書くと、
@@ -145,6 +148,27 @@ function buildAll() {
       run: () => openMemo({ sessionId: cur.sessionId, memo: cur.memo, title: cur.title || cur.name }),
     });
   }
+
+  // ゴール。どちらも窓が開くだけ
+  if (cur?.sessionId) {
+    const now = goalFor(cur.sessionId);
+    out.push({
+      group: '動かす',
+      verb: now ? 'ゴールを替える・外す' : 'ゴールに入れる',
+      name: cur.title || cur.name || '選んでいるセッション',
+      desc: now?.title ?? null,
+      hay: hay('ゴール goal 目標 入れる 外す 替える', cur.title, cur.name),
+      run: () => openGoalPick({ sessionId: cur.sessionId, title: cur.title || cur.name }),
+    });
+  }
+  out.push({
+    group: '動かす',
+    verb: 'ゴールを作る',
+    name: '新しいゴールを書く',
+    desc: '何が揃ったら終わりか',
+    hay: hay('ゴール goal 目標 作る 新しい'),
+    run: () => openGoalForm(),
+  });
 
   // ターミナルの窓があるのは、生きていて pid を持っているものだけ。画面から起こした実行の子は
   // 窓を持たないので出さない。**判断は詳細の頭の次の一手と同じ `canFocusTerminal`**

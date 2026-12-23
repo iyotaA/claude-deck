@@ -5,6 +5,7 @@
  * Webhook を書き換えられる。以後の質問文がまるごとそちらへ流れる。
  * 実害のある穴なので、全分岐をここで通す。
  */
+import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isLocalAuthority, isTrustedWrite } from '../src/shared/origin.mjs';
@@ -169,4 +170,12 @@ test('文字列でなければ通さない', () => {
   for (const v of [null, undefined, 4317, {}, ['127.0.0.1:4317']]) {
     assert.equal(isLocalAuthority(v, 4317), false, String(v));
   }
+});
+
+test('読み取りの口も Host を確かめてから振り分ける（DNS 再バインドで会話の一覧を読ませない）', () => {
+  const src = fs.readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
+  const from = src.indexOf('http.createServer(');
+  const guard = src.indexOf('isLocalAuthority(req.headers.host, boundPort)', from);
+  const firstRoute = src.indexOf("pathname === '/api/", from);
+  assert.ok(from > 0 && guard > from && guard < firstRoute, 'Host の確認が、最初の窓口より前に無い');
 });

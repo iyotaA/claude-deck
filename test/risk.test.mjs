@@ -163,6 +163,20 @@ test('git のグローバルオプション（-C / -c）を挟んでも拾う', 
   assert.equal(bash('git -C x reset --soft HEAD~1'), null);
 });
 
+test('git のオプションが並んでも固まらない（値つきと旗だけの2通りに読ませない）', () => {
+  // 直す前は -C が1つ増えるたびに試す道が増え、36 個で 26 秒かかった（実測）
+  const from = performance.now();
+  assert.equal(bash(`git${' -C'.repeat(2000)} x`), null);
+  for (const o of ['-C -c', '--a', '--no-pager', '-p', '--', '---', '--git-dir', '--git-dir=x', '--work-tree y', '-C --a']) {
+    assert.equal(bash(`git${` ${o}`.repeat(2000)} x`), null, o);
+  }
+  assert.ok(performance.now() - from < 1000);
+  // オプションの値の場所にある語は動詞ではない
+  assert.equal(bash('git -C push status'), null);
+  assert.equal(bash('git -C push push'), 'irreversible');
+  assert.equal(bash('git --git-dir=x --work-tree y push'), 'irreversible');
+});
+
 test('gh api graphql は mutation を含むときだけ outward', () => {
   assert.equal(bash('gh api graphql -f query=\'mutation { addStar(input:{}) { clientMutationId } }\''), 'outward');
   assert.equal(bash('gh api graphql -f query=\'{ viewer { login } }\''), null);

@@ -109,6 +109,7 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 | `src/update/` | ランチャが書いた更新の紙を読む | `state` |
 | `src/startup/` | ランチャが書いた自動起動の紙を読む | `state` |
 | `src/marks/` | ピン留めとメモの紙（`marks.json`）を読み書きする | `index`（判断の純関数 ＋ 読み書きの薄い殻） |
+| `src/goals/` | ゴールの紙（`goals.json`）を読み書きする | `index`（判断の純関数 ＋ 読み書きの薄い殻） |
 | `src/shared/` | どの層からも使う小道具 | `text`（`oneLine` / `clip`） `tools`（`describeTool` / `isLongRunningTool` / `riskOf`） `appdata`（書き込み先） `configfile`（`config.json` の読み書き） `origin`（書き込み口の門番） `appinfo`（版） `portfile`（`port.json`） `portclaim`（ポートの取り合いの決め方） `env`（止めるスイッチの読み方） `objects`（`isPlainObject`） `lru`（`createLru`。**store は共有しない**） |
 | `src/os/` | OS を叩く | `focus` `claude`（CLI を探す・版を読む・行を割る） `toast`（Windows の通知を1枚出す） |
 
@@ -141,6 +142,10 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 （ピンとメモは画面から変えるので）が、書き先は `%LOCALAPPDATA%\ClaudeDeck\marks.json` だけ。
 一覧へ混ぜるのは `server.mjs` の `computeSessions()`（読む口が全部通る場所）で、
 `view/` は `marks/` を import しない（`listSessions` には残すセッションの集合 `keep` を渡すだけ）。
+
+`goals/` も同じ形の末端（書き先は `goals.json` だけ）。違いは2つ。**一覧の行には載せない**（SSE の `goals` で別に流す）。
+**控えを持たず、書くたびに紙を読み直してから変える**（同じ紙を見るサーバーが2つ立つことがあり、
+控えで上書きすると相手のぶんが消える）。読めない紙は空と扱わずに断る。
 
 入口は12。ここの名前と応答の形は変えない。
 
@@ -265,8 +270,9 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 | `GET /api/sessions/:id/usage/baseline` | 直近24本の中央値。**これも `/usage` と分けてある**（400〜700ms 掛かるため） |
 | `GET /api/usage` | 数値の横断集計。`limit` `days` `model`。上限60件で切り詰め、切ったことを `scanLimited` で返す。日ごとの推移がどの日から全部数えてあるかを `scanFrom` で返す（決められなければ null） |
 | `GET /api/today` | 今日のまとめ。`ago`（0〜6日前）。その日に動いたセッションの決めたことと書き換えたファイル。**その日の行だけ**で digest を組み直す（全文の digest から拾うと前の日のぶんが混ざる）。上限60本で切り、切ったことを `scanLimited` で返す |
+| `GET /api/goals` | ゴールの並びと上限。紙が読めないときは空の並びと理由（`error`） |
 | `GET /api/archive` | 書庫（終了したものも含む一覧）。`page` `per` `sort` `q` `deep` `project` `skill` `days`。置き場所とスキルの候補は `meta` に載る |
-| `GET /api/stream` | SSE。`sessions` / `tick` / `error` / `reveal` イベント |
+| `GET /api/stream` | SSE。`sessions` / `tick` / `error` / `reveal` / `goals` イベント |
 | `GET /api/runs` | 画面から起こしたぶんの台帳。まだ会話ログが無い時期でも、ここには最初から出ている。枠の使用率（`rate`）は行ではなく**封筒に1つ**（アカウント共通の値なので） |
 | `GET /api/runs/options` | 起こすフォームの選択肢。cwd の候補・権限モード・**モデルの候補**・思考量・予算の範囲・CLI の様子・いまの本数 |
 | `GET /api/runs/events?from=<seq>` | 取りこぼしの穴埋め。SSE が切れているあいだの速報を拾う |
@@ -279,6 +285,7 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 | `GET /api/update` | 更新の状態。ランチャが書いた紙 ＋ `canApply`（いまの起動のされ方で当てられるか） |
 | `POST /api/focus?pid=N` | ターミナルの窓を前面に出す |
 | `POST /api/marks` | ピンとメモを1件変える（`{ sessionId, pinned?, memo? }`。キーが無い＝触らない）。書いたら一覧を組み直して push する。長すぎるメモと 200 件を超える新しい1件は理由つきで断る |
+| `POST /api/goals` | ゴールを1つ変える（`op` = `create` / `update` / `check` / `close` / `delete` / `link`）。本文の上限は `GOAL_BODY_MAX`（32KB）。上限を超えたら理由つきで断る。書いたら SSE の `goals` で全部の窓へ流す |
 | `POST /api/reveal?session=<id>` | 開いている窓に「このセッションを出して」を速報（`reveal`）で伝える。Windows の通知を押したときにランチャが叩く。応答の `clients` は受け取った窓の数（0 ならランチャが `?session=` 付きで新しく開く） |
 | `POST /api/runs` | セッションを1本起こす。202 を返し、以降は速報で追う |
 | `POST /api/runs/:id/input` | 走っている（または待っている）ものへ1行送る |
@@ -324,6 +331,11 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 
 照合に使うポートは `boundPort`。`server.listen` のコールバックで代入する。
 定数の `PORT` を使ってはいけない。埋まっていたらずらす作りなので、実際に listen した番号と食い違う。
+
+**`GET` と `HEAD` も `host` だけは見る**（`isLocalAuthority`。`server.mjs` の入口の1か所で、画面のファイルも含めて全部）。
+見ないと、他所のページが自分のドメインの向き先を `127.0.0.1` に変えるだけで会話の一覧も詳細も読める
+（DNS 再バインド。実測で `Host: evil.example` に一覧を丸ごと返していた）。
+`origin` と `content-type` は見ない（ふつうの GET には付かない）。
 
 本文は 8KB（`BODY_MAX`）を超えたら受け取らない。
 **そこで `req.destroy()` を呼ばない。** 断りの 400 を書く前に接続が切れて、
@@ -439,7 +451,7 @@ Node 18 以降はプロセスごと終わる。画面が死ぬだけでなく通
 | `manual` / `launcher` の語 | 相乗りの判断が黙って無効化（実測で踏んだ。原因を掴むのに `netstat` からプロセスの親まで辿った） |
 | 既定のポート **4317**（`server.mjs` / `ServerProcess.cs` / `autostart.ps1` の3箇所） | ランチャが古い番号を探して「動いていない」と判断し、二重に立てようとして10秒で諦める。旧方式の自動起動は違う番号を案内する |
 | 紙に書く**状態の語**（更新9つ・自動起動4つ＋旧方式4つ） | C# が書いて Node がラベルを引く。改名すると画面が「状態が分かりません」になるだけで、どこにもエラーが出ない |
-| `%LOCALAPPDATA%\ClaudeDeck\` の紙7つの**ファイル名**（`marks.json` を含む） | 旧ファイルが**永久に残る**。消すコードを誰も持っていない |
+| `%LOCALAPPDATA%\ClaudeDeck\` の紙8つの**ファイル名**（`marks.json` と `goals.json` を含む） | 旧ファイルが**永久に残る**。消すコードを誰も持っていない |
 | `config.json` の既存キー名 | **移行コードが1行も無い。** Slack の Webhook と「起こしてよいフォルダ」が黙って消える |
 | `claude-deck://`（押した先の口）と `ClaudeDeck`（通知の差出人の登録名）と `--open-url`（登録したコマンドの命令） | ランチャが Windows に登録し、Node が同じ名前で通知を出す（`notify/toast.mjs` の `PROTOCOL` / `TOAST_APP_ID`、`launcher/Toast.cs`）。変えると**通知が黙って出なくなる**（登録の無い名前のトーストは Windows が捨てる）か、押しても何も起きなくなる |
 | `update.json` の `requested` / `prevPort` | 更新のあとの版の照合と、窓の復帰が死ぬ |

@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { listSessions, sortRows, summarizeRows } from './src/view/sessions.mjs';
 import { getSessionDetail } from './src/view/detail.mjs';
 import { listArchive, parseArchiveQuery } from './src/view/archive.mjs';
@@ -38,7 +39,7 @@ import {
 import { applyRunDefaults, loadRunDefaults, saveRunDefaults } from './src/run/defaults.mjs';
 import { loadUpdateState, parseUpdateState } from './src/update/state.mjs';
 import { loadStartupState, parseStartupState } from './src/startup/state.mjs';
-import { isTrustedWrite } from './src/shared/origin.mjs';
+import { isTrustedWrite, isLocalAuthority } from './src/shared/origin.mjs';
 import { decidePortClash, VIA_LAUNCHER, VIA_MANUAL } from './src/shared/portclaim.mjs';
 import { VERSION } from './src/shared/appinfo.mjs';
 import {
@@ -49,6 +50,7 @@ import { errText } from './src/shared/text.mjs';
 import {
   loadMarks, saveMarks, validateMark, applyMark, withMarks, keepIds,
 } from './src/marks/index.mjs';
+import { loadGoals, saveGoals, applyGoal, GOAL_LIMITS } from './src/goals/index.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, 'public');
@@ -57,6 +59,11 @@ const HOST = '127.0.0.1';
 const DEFAULT_PORT = 4317;
 /** 書き込みの本文の上限。設定は小さい JSON しか来ない。 */
 const BODY_MAX = 8 * 1024;
+/**
+ * ゴールの窓口だけの上限。題・目的・やらないこと・完了条件20個を全部上限まで日本語で書くと
+ * 約 19KB。余らせて 32KB
+ */
+const GOAL_BODY_MAX = 32 * 1024;
 /**
  * 実行の窓口だけの上限。
  *
@@ -622,6 +629,54 @@ async function handleSaveMark(req, res) {
   marks = r.marks;
   queueRefresh(0);
   sendJson(res, 200, { ok: true, mark: r.mark });
+}
+
+/**
+ * ゴールの一覧。**紙を毎回読む**（控えを持たない。理由は src/goals/index.mjs の頭）。
+ * 読めないときは空の並びと理由（`error`）を返す。画面は「ゴールが無い」と言わずに理由を出す。
+ */
+function goalsPayload() {
+  const { goals, error } = loadGoals();
+  return { ok: true, goals, error, limits: GOAL_LIMITS };
+}
+
+/**
+ * ゴールを1つ変える（作る・直す・チェック・閉じる・消す・紐づけ）。何をするかは `applyGoal` が決める。
+ *
+ * 書いたら `goals` を全部の窓へ流す。一覧の行には載せない（行に出さないと決めたので、
+ * 一覧の差分判定に混ぜる理由が無い）。
+ *
+ * @param {object} req 要求
+ * @param {object} res 応答
+ */
+async function handleGoal(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req, GOAL_BODY_MAX);
+  } catch (err) {
+    sendJson(res, 400, { ok: false, reason: errText(err) });
+    return;
+  }
+  // 読む → 変える → 書く、を同期で通す。あいだに await を挟むと、もう1つの保存と入れ違う
+  const { goals, error } = loadGoals();
+  if (error) {
+    sendJson(res, 500, { ok: false, reason: error });
+    return;
+  }
+  const r = applyGoal(goals, body, { now: Date.now(), newId: randomUUID() });
+  if (!r.ok) {
+    sendJson(res, r.status, { ok: false, reason: r.reason });
+    return;
+  }
+  try {
+    saveGoals(r.goals);
+  } catch (err) {
+    sendJson(res, 500, { ok: false, reason: `保存できませんでした: ${errText(err)}` });
+    return;
+  }
+  const payload = { ok: true, goals: r.goals, error: null, limits: GOAL_LIMITS };
+  broadcast('goals', payload);
+  sendJson(res, 200, { ...payload, id: r.id });
 }
 
 async function handleSaveSettings(req, res) {
@@ -1400,6 +1455,10 @@ function handleWrite(req, res, pathname, url) {
     handleSaveMark(req, res);
     return;
   }
+  if (pathname === '/api/goals') {
+    handleGoal(req, res);
+    return;
+  }
   if (pathname === '/api/reveal') {
     handleReveal(res, url.searchParams.get('session'));
     return;
@@ -1544,6 +1603,14 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // 読み取りも、宛名（Host）が自分でなければ返さない（DNS 再バインド対策）。
+  // 他所のページが自分のドメインの向き先を 127.0.0.1 に変えると、ブラウザからは同じ出どころに見え、
+  // 会話の一覧も詳細も読めてしまう（実測で `Host: evil.example:4317` に一覧を丸ごと返していた）
+  if (!isLocalAuthority(req.headers.host, boundPort)) {
+    sendJson(res, 403, { ok: false, reason: 'host が一致しません' });
+    return;
+  }
+
   if (pathname === '/api/sessions') {
     // SSE と同じものを返す。ここで合流を通さないと、押し出しでは実行中に見えるのに
     // 1回引いたときだけ「返信待ち」に見える、という食い違いが生まれる
@@ -1573,6 +1640,12 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/usage') {
     const q = [...url.searchParams].sort().map(([k, v]) => `${k}=${v}`).join('&');
     serveAsync(res, coalesce(`usage:${q}`, () => listUsage(parseUsageQuery(url.searchParams))));
+    return;
+  }
+
+  // ゴール。小さい紙を1枚読むだけ（会話ログは開かない）
+  if (pathname === '/api/goals') {
+    sendJson(res, 200, goalsPayload());
     return;
   }
 
