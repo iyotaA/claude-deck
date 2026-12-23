@@ -17,7 +17,7 @@
  *   層4  detail.js
  *   層5  session.js
  *   層6  list.js
- *   層7  archive.js / usage-tab.js / goals-tab.js / mode.js / stream.js / settings.js /
+ *   層7  director.js / archive.js / usage-tab.js / goals-tab.js / mode.js / stream.js / settings.js /
  *        update.js / run-form.js / palette.js
  *   層8  このファイル
  *
@@ -66,6 +66,7 @@ import { renderList, renderRate, paintAway } from './list.js';
 import { initAway } from './away-watch.js';
 import { initArchive, showArchive } from './archive.js';
 import { initToday } from './today.js';
+import { initDirector } from './director.js';
 import { showUsage, initUsageTab } from './usage-tab.js';
 import { initMode, setMode } from './mode.js';
 import { select, detailCache } from './session.js';
@@ -132,6 +133,7 @@ initResize();
 // 中身は組み直さず、詳細ペインの節点をモーダルへ運ぶだけ（理由は zoom.js の冒頭）
 initArchive({ onPick: () => openZoom() });
 initToday();
+initDirector();
 // 数値モードの絞り込みを配線してから initMode に渡す。あちらの setMode は
 // ?mode=usage で開いたときに onUsage（= showUsage）をその場で呼ぶので、
 // 先に配線しておかないと <select> の初期値が当たる前に引き始める。

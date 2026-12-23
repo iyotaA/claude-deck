@@ -32,6 +32,8 @@
      あちらは詳細ペインの右の紙（インスペクタ）でも使う -->
 <link rel="stylesheet" href="css/usage-mode.css">
 <link rel="stylesheet" href="css/goals.css">
+<!-- .today-win（archive.css）を上書きするので、それより後ろ -->
+<link rel="stylesheet" href="css/director.css">
 <link rel="stylesheet" href="css/zoom.css">
 <link rel="stylesheet" href="css/narrow.css">
 </head>
@@ -271,6 +273,11 @@
         </div>
         <!-- 引き出しのときだけ出る（狭い窓）。開いている間は作業台の左上の開閉ボタンが引き出しの下に隠れるため -->
         <button class="drawer-close" id="list-close" type="button" aria-label="一覧を閉じる">&#215;</button>
+      </div>
+      <!-- まとめ役（director.js）。動いているセッションを見渡して、中身と進め方の提案を窓で出す。
+           押したときだけ claude を1回呼ぶ -->
+      <div class="director-line">
+        <button class="btn" id="director-open" type="button">まとめ役に聞く</button>
       </div>
       <!-- 離れてる間の変化（5分以上離れて戻ったとき）。中身は list.js の paintAway が組む。
            **初めは隠しておく** … 離れた記録が1度も無いときは何も出さない（「変化なし」とも言わない）。
@@ -696,6 +703,12 @@
             <strong>チェックを付けるのは自分だけ</strong>で、Claude には渡しません。閉じたゴールは開き直せて、消すこともできます。</p>
         </section>
         <section class="settings-sec">
+          <h3 class="settings-h3 has-icon" data-icon="info">まとめ役</h3>
+          <p class="settings-hint">一覧の上の <strong>まとめ役に聞く</strong> か Ctrl+K から。動いているセッションを見渡して、
+            いまの中身と、どう進めるとよさそうかを提案します。<strong>押したときに1回だけ claude を呼び、そのぶん枠を使います。</strong>
+            渡すのは題・状態・最後の指示と発言の一部・ゴールで、会話の全文は渡しません。許可や返信を代わりにすることはありません。</p>
+        </section>
+        <section class="settings-sec">
           <h3 class="settings-h3 has-icon" data-icon="today">今日のまとめ</h3>
           <p class="settings-hint">左のレールの <strong>今日のまとめ</strong>、書庫の頭のボタン、Ctrl+K のどれからでも開けます。
             その日に決めたことと書き換えたファイルを1枚に並べ、Markdown でコピーできます。
@@ -1053,6 +1066,20 @@
     <p class="settings-msg" id="today-msg" role="status" data-tone=""></p>
     <button class="btn" id="today-close-foot" type="button">閉じる</button>
     <button class="btn is-lead" id="today-copy" type="button" disabled>Markdown でコピー</button>
+  </div>
+</dialog>
+
+<!-- まとめ役の窓。中身は director.js。器の寸法と作法は今日のまとめ（.today-win）を借りる -->
+<dialog class="today-win director-win" id="director" aria-labelledby="director-title">
+  <div class="settings-head">
+    <h2 id="director-title">まとめ役の見立て</h2>
+    <button class="settings-x" id="director-close" type="button" aria-label="閉じる">&#215;</button>
+  </div>
+  <div class="today-body" id="director-body" tabindex="-1"></div>
+  <div class="settings-foot">
+    <p class="settings-msg" id="director-msg" role="status" data-tone=""></p>
+    <button class="btn" id="director-close-foot" type="button">閉じる</button>
+    <button class="btn" id="director-again" type="button">もう一度聞く</button>
   </div>
 </dialog>
 

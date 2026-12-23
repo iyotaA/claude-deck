@@ -1,0 +1,89 @@
+/* まとめ役（director.js）。窓の器・題・見出しは今日のまとめ（archive.css の .today-*）を借りる。 */
+
+/* 一覧の頭の下の入口。塗らない（塗る面は詳細の次の一手に譲る） */
+.director-line {
+  padding: .4rem .75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.director-line .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  width: 100%;
+}
+
+.director-overview {
+  margin: .9rem 0;
+  font-size: var(--fs-3);
+  line-height: 1.7;
+}
+
+/* 並びは「先に手を付けるとよい順」。番号がその順を言う */
+.director-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: director;
+}
+
+.director-item {
+  position: relative;
+  padding: .9rem 0 .9rem 2rem;
+  border-top: 1px solid var(--border);
+  counter-increment: director;
+}
+
+.director-item::before {
+  content: counter(director);
+  position: absolute;
+  left: .2rem;
+  font: 700 var(--fs-3)/1.5 var(--font-mono);
+  color: var(--fg-faint);
+}
+
+.director-item p { margin: .25rem 0 0; }
+
+.director-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .2rem .45rem;
+  font-size: var(--fs-1);
+  color: var(--fg-muted);
+}
+
+.director-dot {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+}
+
+.director-moved { color: var(--fg); }
+
+.director-what,
+.director-suggest {
+  font-size: var(--fs-2);
+  line-height: 1.7;
+}
+
+/* 提案。押せないので枠は持たず、左の線だけで中身と分ける */
+.director-suggest {
+  margin-top: .5rem;
+  padding-left: .75rem;
+  border-left: 2px solid var(--border);
+}
+
+.director-suggest p { margin: .1rem 0 0; }
+
+.director-suggest .director-why {
+  font-size: var(--fs-1);
+  color: var(--fg-muted);
+}
+
+/* 狭い窓で、足の一言に押されてボタンの字が折れないように */
+.director-win .settings-foot .btn {
+  flex: none;
+  white-space: nowrap;
+}

@@ -74,6 +74,7 @@ ESM なので**読み込み順を人が守る必要はない。** import が解�
 | 6 | `list.js` | 稼働中の一覧（枠「あなたの番」→ ピン留め → 実行中 → 終了 → そのほか。振り分けは `groups.js`、ここは描くだけ。2行目は束の `wants`（何を求めているか＋操作の種類の札）・`question`（Claude の質問）の印で出し分け、束の id では分岐しない）と、左のレールに出す数（作業台の札の止まっている数 `renderRailBadge`・枠の輪 `renderRate`）。離れてる間の点と一覧の上の1行（`paintAway`。**組み直さずに塗る**。何を出すかは `away.js`） |
 | 7 | `archive.js` | 書庫モード（過去を探す）。カードの定型は `card.js` から借り、何を出すかは自分で持つ（`list.js` からは借りない） |
 | 7 | `today.js` | 今日のまとめの窓（`#today`）。入口は左のレール・書庫の頭のボタン・Ctrl+K の3つ。**新しいモードは作らない**。開いたときに `/api/today` を1回だけ引き、日を替えたら引き直す（日を替える口は日の選択・前の日・次の日の3つで、通る道は `setAgo` の1本） |
+| 7 | `director.js` | まとめ役の窓（`#director`）。入口は一覧の頭の下のボタンと Ctrl+K。聞くのは押したときの1回で、**前の答えがあれば開くだけでは聞き直さない**（枠を使うため）。提案を出すだけで、許可や返信はしない。聞いたあとに状態が変わったセッションはそう言う |
 | 7 | `usage-tab.js` | 数値の横断（3つ目のモード）。誰からも import されない |
 | 7 | `goals-tab.js` | ゴールの画面（4つ目のモード）。誰からも import されない |
 | 7 | `mode.js` | モードの出し入れ（作業台・書庫・数値・ゴール）。札は左のレールにあり、`aria-current` と上のバーの題（`#page-title`）を付け替える。数字キー（1〜4）の配線もここ。**もとは `board.js`（監視盤）** |
@@ -101,7 +102,7 @@ ESM なので**読み込み順を人が守る必要はない。** import が解�
 3枚が共通で要る終わりの語（`RUN_OVER`）は層0 の `run-over.js` から借りる。前は層3の中で向きを作らないために
 3枚がそれぞれ書き写していた（`next-step.js` を入れて4枚）が、置き場所を層0 にすれば向きは下へ1本で済む。
 
-層7 の中の向きは3本。`palette.js` → `run-form.js` ／ `palette.js` → `mode.js` ／ `palette.js` → `today.js`。
+層7 の中の向きは4本。`palette.js` → `run-form.js` ／ `palette.js` → `mode.js` ／ `palette.js` → `today.js` ／ `palette.js` → `director.js`。
 どちらも片方向で、逆を足すと循環になる。
 （ここには長く「`stream.js` → `mode.js`」も並べてあったが、その import は存在しない。
 `mode.js` を見ているのは `palette.js` と `main.js` の2つだけ）
@@ -251,6 +252,7 @@ CSS は `public/css/` に平置き。`index.html` の `<link>` の並びが、�
 | `archive.css` | 書庫モード（骨格の組み替え・探す帯・結果のグリッド）と、その頭から開く今日のまとめの窓（`.today-win`） |
 | `usage-mode.css` | 数値モードの**骨格**（`.is-usage`。`archive.css` の `.is-archive` と同じ形）。`archive.css` の隣に置く — 骨格を組み替える2枚だから |
 | `goals.css` | ゴール（画面の骨格 `.is-goals`・カード・詳細の頭の1行 `.detail-goal`・書く窓と入れる窓） |
+| `director.css` | まとめ役の入口（一覧の頭の下）と窓の中身。窓の器は `archive.css` の `.today-win` を借りる |
 | `zoom.css` | 詳細ペインの拡大（器 ＋ 高さの上限を外す2行 ＋ 帯の拡大ボタン） |
 | `narrow.css` | 狭い窓向け（`@media (max-width: 860px)`）。左のレールを画面の下の横帯にする・一覧を引き出しにする・インスペクタを下から出す紙にする |
 

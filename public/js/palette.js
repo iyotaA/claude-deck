@@ -37,6 +37,7 @@ import { closeOnBackdrop } from './modal.js';
 import { setPin, openMemo } from './marks.js';
 import { goalFor, openGoalForm, openGoalPick } from './goals.js';
 import { openToday } from './today.js';
+import { openDirector } from './director.js';
 import { MODE_LIST } from './nav.js';
 import { canFocusTerminal } from './next-step.js';
 import { runFor } from './runs.js';
@@ -194,6 +195,16 @@ function buildAll() {
     desc: '決めたことと書き換えたファイルを1枚に（Markdown でコピーできる）',
     hay: hay('まとめ 今日 きょう 日報 引き継ぎ today summary'),
     run: openToday,
+  });
+
+  // まとめ役。セッションには触らない。前に聞いた答えがあれば、それを出すだけ（枠は使わない）
+  out.push({
+    group: '出す・畳む',
+    verb: 'まとめ役',
+    name: 'まとめ役に聞く',
+    desc: '動いているセッションの中身と、進め方の提案',
+    hay: hay('まとめ役 聞く 相談 提案 状況 要約 次 director'),
+    run: openDirector,
   });
 
   // モードの切り替えは出してよい。替わるのは画面だけで、

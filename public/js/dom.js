@@ -53,6 +53,13 @@ export const dom = {
   memoClear: document.getElementById('memo-clear'),
   memoClose: document.getElementById('memo-close'),
   // 今日のまとめの窓と、その入口2つ（左のレール・書庫の頭）。today.js だけが使う
+  director: document.getElementById('director'),
+  directorOpen: document.getElementById('director-open'),
+  directorBody: document.getElementById('director-body'),
+  directorMsg: document.getElementById('director-msg'),
+  directorAgain: document.getElementById('director-again'),
+  directorClose: document.getElementById('director-close'),
+  directorCloseFoot: document.getElementById('director-close-foot'),
   today: document.getElementById('today'),
   todayOpen: document.getElementById('today-open'),
   archiveToday: document.getElementById('archive-today'),
