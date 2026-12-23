@@ -77,8 +77,17 @@ export function offerOf(row) {
   return row.stage === 'reviewing' ? 'implement' : null;
 }
 
+/**
+ * 改行と読まれうる文字の全部。`\n` だけで割ると、`\r` 1つが textarea の中で改行に直され、
+ * その次の行が引用の印を持たないまま出る
+ */
+const EOL_RE = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/;
+
 /** 引用にする。行ごとに印を付けるので、中身に何が書いてあっても引用から抜け出せない */
-const quote = (text) => text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>')).join('\n');
+const quote = (text) => text.split(EOL_RE).map((l) => (l ? `> ${l}` : '>')).join('\n');
+
+/** 1行で出すもの（題・ファイル名など）。改行で次の行へはみ出させない */
+const flat = (text) => text.split(EOL_RE).join(' ');
 
 /**
  * 下書きを組む。
@@ -105,9 +114,9 @@ export function buildDraft(roleId, from, goal = null) {
   }
 
   const facts = [
-    from.title && `- 題：${from.title}`,
-    from.cwd && `- フォルダ：${from.cwd}`,
-    from.gitBranch && `- ブランチ：${from.gitBranch}`,
+    from.title && `- 題：${flat(from.title)}`,
+    from.cwd && `- フォルダ：${flat(from.cwd)}`,
+    from.gitBranch && `- ブランチ：${flat(from.gitBranch)}`,
   ].filter(Boolean);
   if (facts.length) parts.push(`## 前の作業\n\n${facts.join('\n')}`);
 
@@ -117,7 +126,7 @@ export function buildDraft(roleId, from, goal = null) {
       '',
       '編集の記録から拾ったものです。コマンドで変えたぶんは入っていません。',
       '',
-      ...from.files.map((f) => `- ${f}`),
+      ...from.files.map((f) => `- ${flat(f)}`),
       ...(from.filesOmitted ? [`- ほか ${from.filesOmitted} 件`] : []),
     ].join('\n'));
   }
