@@ -8,9 +8,9 @@
  * 同じ名前をトップレベルに2つ置くと SyntaxError で丸ごと落ちていた。
  *
  * 依存は上から下へ一方向にだけ流す。逆向きに import したくなったら置き場所が間違っている。
- *   層0  util.js / perf.js / timeline/kinds.js / nav.js / groups.js   誰にも依存しない
+ *   層0  util.js / perf.js / timeline/kinds.js / nav.js / groups.js / away.js   誰にも依存しない
  *   層1  store.js（kinds.js を直に見る）/ panel.js / detail-head.js / usage-chart.js
- *   層2  rows.js / drawer.js / zoom.js / resize.js / runs.js /
+ *   層2  rows.js / drawer.js / zoom.js / resize.js / runs.js / away-watch.js /
  *        timeline/（外からは index.js の1枚として見る）
  *   層3  detail-wait.js / detail-panels.js / agents.js / usage-panel.js /
  *        run-view.js / run-resume.js
@@ -62,7 +62,8 @@ import { initMarks } from './marks.js';
 import { initResize } from './resize.js';
 import { initRuns, subscribeRuns } from './runs.js';
 import { renderDetail, renderDetailIfNeeded, initInspector } from './detail.js';
-import { renderList, renderRate } from './list.js';
+import { renderList, renderRate, paintAway } from './list.js';
+import { initAway } from './away-watch.js';
 import { initArchive, showArchive } from './archive.js';
 import { initToday } from './today.js';
 import { showUsage, initUsageTab } from './usage-tab.js';
@@ -114,6 +115,11 @@ setListOpen(initialListOpen(), null, false);
 initZoom({ onChange: renderDetail, onOpenInWork: () => setMode('work'), onPick: (id) => select(id, 'live') });
 // ピン留めとメモ（段8）。メモの窓の配線
 initMarks();
+// 離れてる間の変化。**下の fetchOnce より前に置く**（開いた時点で見ていれば戻りかけにして、最初に届く行で比べる）。
+// 点を消したあとの塗り直し（list.js の paintAway）と、戻ったときの引き直し（stream.js の fetchOnce）をここで差す。
+// away-watch.js は層2 なので、どちらも直には import しない（向きが逆になる）。
+// 引き直すのは、一覧の push が差分のあるときしか来ないため（何も変わらなかった日は待っていても比べる機会が来ない）
+initAway({ onChange: paintAway, onReturn: () => { fetchOnce(); } });
 initInspector();
 initResize();
 // 書庫の探す帯を配線してから initMode に渡す。あちらの setMode は

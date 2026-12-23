@@ -7,6 +7,7 @@
 import { store, syncQuery } from './store.js';
 import { dom } from './dom.js';
 import { rowOf } from './rows.js';
+import { openAway } from './away-watch.js';
 import { renderDetailIfNeeded } from './detail.js';
 
 /** sessionId から {mark, data}。mark が変わっていなければ再取得しない */
@@ -267,6 +268,9 @@ export async function loadUsageBaseline(sessionId) {
  *   一覧の外のセッションを開いた拡大の窓が、詳細の届く前に畳まれないようにする（理由は store.js）
  */
 export function select(sessionId, from = 'live', row = null) {
+  // 離れてる間の点を消す（開いた＝見た）。**早い return より前に置く。** 選んでいる行に点が付いていて
+  // （戻ったとき詳細に出ていた行）、それを押し直したときにも消えるように
+  openAway(sessionId);
   // 押した行がそのセッションのものなら控える。**早い return より前に置く。** 選び直しでも
   // （同じセッションを別の場所から押したときも）押した行を控えに残す
   const picked = row && row.sessionId === sessionId ? row : null;

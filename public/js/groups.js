@@ -2,6 +2,7 @@
  *
  * **import ゼロの純関数。** だから Node からテストできる（`test/groups.test.mjs`）。
  * 描くのは `list.js`、拡大モーダルの「次の待ち」（`zoom.js`）も止まっている状態の集合をここから引く。
+ * 離れてる間の変化（`away.js`）も「あなたの番」の集合（`YOURS_STATES`）と終わった集合（`DONE_STATES`）をここから引く。
  *
  * 束は上から **あなたの番 → ピン留め → 実行中 → 終了 → そのほか。**
  * 枠「あなたの番」は**ボールの所在**の束で、許可・質問で止まっているもの・質問されているもの・返信待ちが入る。
@@ -104,6 +105,19 @@ export const REST_GROUP = { id: 'rest', label: 'そのほか' };
  * 拡大モーダルの「← 前／次の待ち →」はこの顔ぶれを回る（質問されている・返信待ちは回らない）。
  */
 export const STOP_STATES = new Set(YOURS_GROUPS.find((g) => g.id === 'stop').states);
+
+/**
+ * 「あなたの番」の状態の集合。**枠の小見出し（`YOURS_GROUPS`）の states の和集合から作る**（`STOP_STATES` と同じ作り方）。
+ * 離れてる間の変化（`away.js`）が「止まった」と数える顔ぶれで、枠に入る行とちょうど同じになる。
+ * 書き写すと、小見出しを1つ足した日に「枠に入ったのに点が付かない」行ができる。
+ */
+export const YOURS_STATES = new Set(YOURS_GROUPS.flatMap((g) => g.states));
+
+/**
+ * 終わった状態の集合。**見出し「終了」（`STATE_GROUPS` の done）の states から作る。**
+ * 離れてる間の変化（`away.js`）が「終わった」と数える顔ぶれ。
+ */
+export const DONE_STATES = new Set(STATE_GROUPS.find((g) => g.id === 'done').states);
 
 /**
  * 行を束へ振り分ける。

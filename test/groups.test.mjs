@@ -20,9 +20,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  YOURS_GROUPS, STATE_GROUPS, PINNED_GROUP, REST_GROUP, STOP_STATES, groupRows, questionOf,
+  YOURS_GROUPS, STATE_GROUPS, PINNED_GROUP, REST_GROUP, STOP_STATES, YOURS_STATES, DONE_STATES, groupRows, questionOf,
 } from '../public/js/groups.js';
-import { STATE_BLOCKING } from '../src/parse/state.mjs';
+import { STATE_BLOCKING, STATE_LABELS, ballOf } from '../src/parse/state.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const JS_DIR = path.join(REPO, 'public', 'js');
@@ -222,6 +222,29 @@ test('STOP_STATES はサーバーの STATE_BLOCKING が真の状態と同じ顔�
     [...STOP_STATES].sort(), blocking.sort(),
     '止まっている状態の顔ぶれが、src/parse/state.mjs の STATE_BLOCKING と public/js/groups.js で違う',
   );
+});
+
+test('YOURS_STATES は枠「あなたの番」の小見出しの states の和集合', () => {
+  // 離れてる間の変化（away.js）が「止まった」と数える顔ぶれ。手で書き写すと、
+  // 小見出しを1つ足した日に枠と点が食い違う（枠に入ったのに点が付かない）
+  assert.deepEqual([...YOURS_STATES].sort(), [...new Set(YOURS_GROUPS.flatMap((g) => g.states))].sort());
+  for (const s of STOP_STATES) assert.ok(YOURS_STATES.has(s), `${s} が YOURS_STATES に無い`);
+  assert.ok(YOURS_STATES.has('awaiting-reply'), '返信待ちも「あなたの番」');
+  assert.ok(!YOURS_STATES.has('running') && !YOURS_STATES.has('ended'));
+});
+
+test('YOURS_STATES はサーバーの ballOf が master の状態と同じ顔ぶれ', () => {
+  // 枠「あなたの番」が答えるのは「誰のコートにボールがあるか」（src/parse/CLAUDE.md）。
+  // 状態を1つ足した日に片方だけ直すと、点の「止まった」と枠の顔ぶれが黙って食い違う
+  const master = Object.keys(STATE_LABELS).filter((k) => ballOf(k) === 'master');
+  assert.deepEqual([...YOURS_STATES].sort(), master.sort());
+});
+
+test('DONE_STATES は見出し「終了」（done）の states と同じ顔ぶれで、YOURS_STATES と重ならない', () => {
+  const done = STATE_GROUPS.find((g) => g.id === 'done');
+  assert.deepEqual([...DONE_STATES].sort(), [...done.states].sort());
+  assert.ok(DONE_STATES.has('ended'));
+  for (const s of DONE_STATES) assert.ok(!YOURS_STATES.has(s), `${s} が両方に入っている`);
 });
 
 test('ピン留めとそのほかの束も groups.js が持つ（状態を持たない束）', () => {

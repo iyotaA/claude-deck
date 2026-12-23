@@ -30,6 +30,9 @@ export const dom = {
   list: document.getElementById('list'),
   // 一覧の頭の1行。終了済みを上限で切ったときだけ「書庫へ」を出す（list.js の renderList）
   listCount: document.getElementById('list-count'),
+  // 一覧の上の1行「離れてる間（35分）に：止まった 1・終わった 2」と「確認した」。
+  // 中身は list.js の paintAway だけが書く（出すかどうかと言い方は away.js の bannerOf）
+  awayLine: document.getElementById('away-line'),
   // 左のレール（#navrail）の頭の印（飾り）。絵は main.js が1回だけ差す。
   // レールそのものは JS から触らない（札は下の modeWork などで1つずつ引く）
   navrailLogo: document.getElementById('navrail-logo'),

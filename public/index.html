@@ -260,6 +260,10 @@
         <!-- 引き出しのときだけ出る（狭い窓）。開いている間は作業台の左上の開閉ボタンが引き出しの下に隠れるため -->
         <button class="drawer-close" id="list-close" type="button" aria-label="一覧を閉じる">&#215;</button>
       </div>
+      <!-- 離れてる間の変化（5分以上離れて戻ったとき）。中身は list.js の paintAway が組む。
+           **初めは隠しておく** … 離れた記録が1度も無いときは何も出さない（「変化なし」とも言わない）。
+           一覧の外に置くのは、一覧と一緒にスクロールして見えなくならないため -->
+      <div class="away-line" id="away-line" role="status" hidden></div>
       <ul class="list" id="list"></ul>
 
       <!-- 幅を変えるつまみ。列の境目にまたがるが、絶対配置なので上の並びには入らない。
@@ -696,6 +700,7 @@
           <ul class="about-legend">
             <li><span class="lg-star" data-icon="star"></span><span><span class="lg-name">ピン留め</span><span class="lg-kinds">終わっても一覧の「ピン留め」に残します。「あなたの番」に入っているあいだは行の右に出ます</span></span></li>
             <li><span class="lg-memo" data-icon="pencil"></span><span><span class="lg-name">メモ</span><span class="lg-kinds">自分で書いたひとこと。行の右の絵に触ると読めます（詳細の頭にも出ます）</span></span></li>
+            <li><span class="lg-away"><span class="away-dot"></span></span><span><span class="lg-name">離れてる間の変化</span><span class="lg-kinds">この窓から5分以上離れて戻ると、離れてる間に止まった行・終わった行の右に点が付きます（たたんだ「終了」は見出しに）。行を開くか、一覧の上の「確認した」で消えます</span></span></li>
             <li><span class="lg-now">4/7</span><span><span class="lg-name">いま何をしているか</span><span class="lg-kinds">動いている行だけの2行目。TODO の進みと、いま走っている手。
               許可・質問で止まっている行の2行目は、何を求めているか（ツールと中身。止まっている操作の種類の札を添えます）。
               質問されている行（返信待ちのうち、Claude が質問を投げているもの）の2行目は、その質問です</span></span></li>
