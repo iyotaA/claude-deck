@@ -79,6 +79,22 @@ test('貼り付けた本文と引用の中のコマンドは数えない', () =>
   assert.equal(run(bash("git commit -m @'\nfix: it's\n'@\ngh pr create --fill")), 'pr-open');
 });
 
+test('意地の悪いコマンドでも固まらない', () => {
+  const started = performance.now();
+  for (const c of [`git${' -c'.repeat(5000)} x`, `git${' --aa'.repeat(5000)} x`, `git${' -c --aa'.repeat(5000)} x`,
+    '<<E\n'.repeat(20000), "@'\n".repeat(20000), '"\\'.repeat(20000), "'\n".repeat(20001)]) {
+    assert.equal(run(bash(`${c}\n# commit`)), null, c.slice(0, 20));
+  }
+  // 直す前は最初の1本だけで終わらない。遅い CI でも余るだけ取ってある
+  assert.ok(performance.now() - started < 2000);
+});
+
+test('閉じていない本文は終わりまで本文とみなす。<<< は本文ではない', () => {
+  assert.equal(run(bash('cat <<EOF\ngit commit -m x')), null);
+  assert.equal(run(bash('cat <<< word\ngit commit -m x')), 'committed');
+  assert.equal(run(bash('(cd a; git commit)')), 'committed');
+});
+
 test('レビュー系のスキルとコマンド', () => {
   for (const s of ['review-hub', 'pr-review', 'code-review', '/security-review', 'x:branch-review', 'incident-review-v6']) {
     assert.equal(isReviewSkill(s), true, s);

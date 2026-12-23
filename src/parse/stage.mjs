@@ -38,21 +38,13 @@ export const STAGE_LABELS = Object.freeze({
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
-/**
- * コマンドの頭。`(` `{` `&` と環境変数の前置きだけ読み飛ばす。
- * **頭に縛る**のは、`grep "git commit"` のような「文字列として出てくるだけ」を拾わないため。
- */
-const HEAD = String.raw`^[\s({&]*(?:\w+=\S*\s+)*`;
-const COMMIT_RE = new RegExp(
-  `${HEAD}git(?:\\s+(?:-C|-c|--git-dir|--work-tree)(?:\\s+|=)(?:"[^"]*"|'[^']*'|\\S+)|\\s+--?[a-z-]+)*\\s+commit(?![-\\w])`,
-);
-const PR_RE = new RegExp(`${HEAD}gh\\s+pr\\s+create\\b`);
+/** 値を次の語に取る git のグローバルオプション（`git -C <path> commit`）。 */
+const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree']);
 
-/** ヒアドキュメント。目印の行の残り（`<<'EOF' && git push`）はコマンドなので残す。 */
-const HEREDOC_RE = /<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\2(?=\r?\n|$)/g;
-/** PowerShell のヒア文字列。 */
-const HERESTRING_RE = /@(['"])\r?\n[\s\S]*?\n\1@/g;
-const QUOTED_RE = /"(?:\\.|[^"\\])*"|'[^']*'/g;
+/** ヒアドキュメントの始まり。`<<<`（ヒア文字列）と `1 << 2` は違う。 */
+const HEREDOC_RE = /(?<!<)<<(?!<)-?[ \t]*(['"]?)([A-Za-z_]\w*)\1/;
+/** 引用。閉じていなければ終わりまで（必ず当たるので、同じ所を何度も読み直さない）。 */
+const QUOTED_RE = /"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'[^']*(?:'|$)/g;
 
 /**
  * 実行されない文字（貼り付けた本文と引用の中身）を抜く。
@@ -60,11 +52,55 @@ const QUOTED_RE = /"(?:\\.|[^"\\])*"|'[^']*'/g;
  * 抜かないと、`cat > a.mjs <<'EOF'` で書いたファイルの中の `gh pr create` を、
  * 打ったコマンドとして数える（実測 2026-12-23。このファイル自身を書いたときに踏んだ）。
  *
+ * **本文は行ごとに1回だけなめる。** 1本の正規表現で抜くと、閉じていない本文が並んだときに
+ * 長さの二乗の時間がかかる（実測で 80KB が 1.4 秒）。閉じていなければ終わりまで本文とみなす。
+ *
  * @param {string} command
  * @returns {string}
  */
 function withoutText(command) {
-  return command.replace(HEREDOC_RE, '$3').replace(HERESTRING_RE, '""').replace(QUOTED_RE, '""');
+  const kept = [];
+  /** 本文の中なら、その行が終わりかを見る関数。外なら null */
+  let closes = null;
+  for (const line of command.split(/\r?\n/)) {
+    if (closes) {
+      const rest = closes(line);
+      if (rest === null) continue;
+      closes = null;
+      kept.push(rest);
+      continue;
+    }
+    kept.push(line);
+    const doc = HEREDOC_RE.exec(line);
+    const here = /@(['"])\s*$/.exec(line);
+    if (doc) closes = (l) => (l.trim() === doc[2] ? '' : null);
+    // PowerShell のヒア文字列。閉じの後ろ（`'@ | Set-Content a`）はコマンドなので残す。
+    // 開きの引用符は行に残っているので、閉じの引用符も残して対にする
+    else if (here) closes = (l) => (l.startsWith(`${here[1]}@`) ? here[1] + l.slice(2) : null);
+  }
+  return kept.join('\n').replace(QUOTED_RE, '""');
+}
+
+/**
+ * 1つのコマンドが、どの工程を終わらせるか。
+ *
+ * **語に割って頭から見る。** 頭に縛るのは `echo git commit` のような文字列を拾わないため。
+ * 正規表現で書かないのは、`-c` が「値を取る指定」とも「ただのフラグ」とも読めて、
+ * 並ぶと組み合わせが指数で増えるため（ログの中身は外から来る文字）。
+ *
+ * @param {string} part `&&` などで割った1つ
+ * @returns {'committed'|'pr-open'|null}
+ */
+function commandStage(part) {
+  const words = part.replace(/^[\s({&]+/, '').split(/\s+/);
+  if (words.includes('--dry-run')) return null;
+  let i = 0;
+  while (/^\w+=/.test(words[i] ?? '')) i += 1;
+  if (words[i] === 'gh') return words[i + 1] === 'pr' && words[i + 2] === 'create' ? 'pr-open' : null;
+  if (words[i] !== 'git') return null;
+  i += 1;
+  while (words[i]?.startsWith('-')) i += GIT_VALUE_OPTS.has(words[i]) ? 2 : 1;
+  return /^commit[)}]*$/.test(words[i] ?? '') ? 'committed' : null;
 }
 
 /**
@@ -75,10 +111,9 @@ function withoutText(command) {
  */
 function shellStage(command) {
   if (typeof command !== 'string') return null;
-  const parts = withoutText(command).split(/&&|\|\||[;|\n]/);
-  if (parts.some((p) => PR_RE.test(p) && !/\s--dry-run\b/.test(p))) return 'pr-open';
-  if (parts.some((p) => COMMIT_RE.test(p) && !/\s--dry-run\b/.test(p))) return 'committed';
-  return null;
+  const found = withoutText(command).split(/&&|\|\||[;|\n]/).map(commandStage);
+  if (found.includes('pr-open')) return 'pr-open';
+  return found.includes('committed') ? 'committed' : null;
 }
 
 /**
