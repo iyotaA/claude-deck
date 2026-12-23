@@ -1,0 +1,162 @@
+/* ゴール。画面（.is-goals）・詳細の頭の1行・書く窓と入れる窓。
+ *
+ * usage-mode.css の後・narrow.css の前に読む。盤の組み替えは .is-archive / .is-usage と同じ形で、
+ * .is-insp-open を並べて書く理由も同じ（usage-mode.css）。色は足さない。
+ */
+
+.is-goals .deck,
+.is-goals.is-insp-open .deck {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.is-goals .list-pane,
+.is-goals .detail-pane,
+.is-goals .insp,
+.is-goals .list-toggle { display: none; }
+
+.goals-head { flex-wrap: wrap; }
+.goals-head .btn { margin-left: auto; }
+
+.goals-pane {
+  min-height: 0;
+  padding: .75rem .75rem 1.2rem;
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.goals-pane[hidden] { display: none; }
+.goals-pane > * { max-width: 72rem; margin: 0 auto; }
+.goals-pane > * + * { margin-top: .75rem; }
+
+.goal-none { color: var(--fg-faint); font-size: var(--fs-2); }
+.goal-error { color: var(--hot); font-size: var(--fs-2); }
+
+/* 器は読むための面。押せるのは中のボタンとチェックだけなので、影を付けない */
+.goal-card {
+  padding: .9rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-sunk);
+}
+
+.goal-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .75rem; }
+
+.goal-top h2 {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-5);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.goal-progress {
+  font-size: var(--fs-3);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+}
+
+.goal-acts { display: flex; gap: .4rem; margin-left: auto; }
+
+/* 左に書いた中身、右にセッション。器が細ければ右が下へ折り返す（窓ではなく器の幅で畳む） */
+.goal-body { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.goal-main { flex: 3 1 22rem; min-width: 0; }
+.goal-side { flex: 2 1 18rem; min-width: 0; }
+
+.goal-body h3 {
+  margin: .9rem 0 .35rem;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--fg-muted);
+}
+
+.goal-body .goal-none { margin: .5rem 0 0; }
+.goal-text { margin: .6rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.goal-text.is-out { margin-top: 0; color: var(--fg-muted); }
+
+.goal-criteria,
+.goal-sessions,
+.goal-fields,
+.goal-pick-list { margin: 0; padding: 0; list-style: none; }
+
+.goal-criteria label {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  padding: .2rem .35rem;
+  margin-left: -.35rem;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.goal-criteria label:hover { background: var(--bg-hi); }
+.goal-criteria input { flex: none; accent-color: var(--accent); }
+.goal-criteria input:checked + span { color: var(--fg-faint); }
+
+.goal-sessions li { display: flex; align-items: center; gap: .3rem; }
+.goal-sessions li + li { margin-top: .4rem; }
+.goal-sessions .ibtn { flex: none; }
+
+.goal-session,
+.goal-pick-item {
+  flex: 1;
+  min-width: 0;
+  padding: .45rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-elev);
+  box-shadow: var(--sh-1), var(--hi);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.goal-session { display: grid; gap: .15rem; }
+.goal-session:hover,
+.goal-pick-item:hover { background: var(--bg-hi); }
+
+.goal-session .top { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; font-size: var(--fs-0); }
+.goal-session .sub { color: var(--fg-faint); }
+.goal-session .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 詳細の頭の1行。押すとゴールの画面へ移る */
+.detail-goal {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  max-width: 100%;
+  margin-top: .45rem;
+  padding: .25rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-elev);
+  box-shadow: var(--sh-1), var(--hi);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--fs-1);
+  cursor: pointer;
+}
+
+.detail-goal:hover { background: var(--bg-hi); color: var(--fg); }
+.detail-goal .icon { flex: none; }
+.detail-goal .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail-goal .n { flex: none; font-variant-numeric: tabular-nums; }
+
+/* 窓の中。器は .memo-win、欄は設定モーダルのクラスを借りる */
+.goal-form .settings-body { max-height: min(34rem, calc(100vh - 12rem)); }
+.goal-form textarea { width: 100%; resize: vertical; line-height: var(--lh-tight); }
+.goal-form .settings-label + .settings-text { width: 100%; }
+.goal-fields li { display: flex; align-items: center; gap: .3rem; }
+.goal-fields li + li { margin-top: .35rem; }
+.goal-form #goal-add { margin-top: .5rem; }
+
+.goal-pick-list { max-height: 20rem; overflow-y: auto; }
+.goal-pick-list li + li { margin-top: .35rem; }
+.goal-pick-item { display: flex; gap: .75rem; width: 100%; }
+.goal-pick-item .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.goal-pick-item .n { flex: none; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.goal-pick-item[aria-pressed="true"] { border-color: var(--border-strong); background: var(--bg-hi); }

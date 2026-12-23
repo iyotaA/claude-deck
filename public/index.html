@@ -31,6 +31,7 @@
 <!-- 骨格を組み替える2枚は隣に並べる。usage.css（描画の部品）とは役目が違い、
      あちらは詳細ペインの右の紙（インスペクタ）でも使う -->
 <link rel="stylesheet" href="css/usage-mode.css">
+<link rel="stylesheet" href="css/goals.css">
 <link rel="stylesheet" href="css/zoom.css">
 <link rel="stylesheet" href="css/narrow.css">
 </head>
@@ -66,6 +67,7 @@
     </button>
     <button class="navrail-item" id="mode-archive" type="button"></button>
     <button class="navrail-item" id="mode-usage" type="button"></button>
+    <button class="navrail-item" id="mode-goals" type="button"></button>
     <!-- 今日のまとめ。モードではなく窓が開く（today.js）。書庫の頭にも同じ入口がある -->
     <button class="navrail-item" id="today-open" type="button"
             aria-label="今日のまとめ" data-tip="今日のまとめ"></button>
@@ -241,6 +243,16 @@
       <span id="usage-count"></span>
     </div>
     <div class="usage-pane" id="usage" hidden></div>
+    <!-- ゴール。中身は goals-tab.js -->
+    <div class="list-head goals-head" id="goals-head" hidden>
+      <div class="live-filter" role="group" aria-label="表示するゴール">
+        <button id="goals-open" type="button" aria-pressed="true">進行中</button>
+        <button id="goals-closed" type="button" aria-pressed="false">閉じた</button>
+      </div>
+      <span id="goals-msg" role="status"></span>
+      <button class="btn is-lead" id="goals-new" type="button">ゴールを作る</button>
+    </div>
+    <div class="goals-pane" id="goals" hidden></div>
     <section class="list-pane" id="list-pane" aria-label="セッション一覧">
       <!-- タブは外した。書庫はモード（.deck の直下）へ出したので、ここに出せるものは
            稼働中の一覧ひとつしか無い。**閉じるボタンはこの帯へ移した。**
@@ -582,7 +594,7 @@
             会話ログには仕事の中身が入るので、社内ネットからは見えません。
           </p>
           <p class="settings-hint">
-            このアプリが自分で書くのは <code>%LOCALAPPDATA%\ClaudeDeck\</code> の下だけです（設定・ピンとメモ・更新の記録）。
+            このアプリが自分で書くのは <code>%LOCALAPPDATA%\ClaudeDeck\</code> の下だけです（設定・ピンとメモ・ゴール・更新の記録）。
           </p>
           <p class="settings-hint">
             入れた版（<code>ClaudeDeck.exe</code>）は、ほかに Windows へ3つだけ登録します。
@@ -596,16 +608,17 @@
 
       <div class="settings-pane" data-sec="screen">
         <section class="settings-sec">
-          <h3 class="settings-h3">画面は3つのモード</h3>
+          <h3 class="settings-h3">画面は4つのモード</h3>
           <p class="settings-hint"><strong>作業台</strong> — いま動いているものを見て、答える場所。</p>
           <p class="settings-hint"><strong>書庫</strong> — 終わったものも含めて、過去を探す場所。</p>
           <p class="settings-hint"><strong>数値</strong> — セッションを跨いで、何が文脈を食っているかを見る場所。</p>
-          <p class="settings-hint">左のレールの絵か、数字キーの <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> で移ります。</p>
+          <p class="settings-hint"><strong>ゴール</strong> — 何が揃ったら終わりかと、そのために動いているセッションを見る場所。</p>
+          <p class="settings-hint">左のレールの絵か、数字キーの <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> で移ります。</p>
         </section>
 
         <section class="settings-sec">
           <h3 class="settings-h3">左のレール</h3>
-          <p class="settings-hint">どのモードでも左端に出ます。上から作業台・書庫・数値・今日のまとめ、
+          <p class="settings-hint">どのモードでも左端に出ます。上から作業台・書庫・数値・ゴール・今日のまとめ、
             下に枠の使用率の輪と、設定・このアプリについて。絵に触ると名前が出ます。</p>
           <p class="settings-hint">作業台の絵の赤い数は、<strong>答えないと1行も進まないセッションの数</strong>です。
             無いときは数を出しません。</p>
@@ -632,7 +645,7 @@
           <ul class="about-keys">
             <li><span class="k"><kbd>Ctrl</kbd><kbd>K</kbd></span><span>やりたいことを打って探す</span></li>
             <!-- 入力欄に焦点があるときと窓が開いているときは効かない（指示文に数字を書いている最中に画面を替えない） -->
-            <li><span class="k"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>作業台・書庫・数値へ移る（入力欄の外で）</span></li>
+            <li><span class="k"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span><span>作業台・書庫・数値・ゴールへ移る（入力欄の外で）</span></li>
             <li><span class="k"><kbd>↑</kbd><kbd>↓</kbd></span><span>一覧のセッションを移る</span></li>
             <li><span class="k"><kbd>Ctrl</kbd><kbd>Enter</kbd></span><span>指示を送る・セッションを起こす</span></li>
             <li><span class="k"><kbd>Esc</kbd></span><span>開いている窓を閉じる</span></li>
@@ -676,6 +689,11 @@
           <p class="settings-hint">詳細の頭の ☆ でピン留め、✎ でひとことメモ。
             ピンを付けたものは<strong>終わっても一覧の「ピン留め」に残ります</strong>
             （返事を待っているあいだは「あなたの番」に入り、☆ が付きます）。メモはこの PC だけに置きます。</p>
+        </section>
+        <section class="settings-sec">
+          <h3 class="settings-h3 has-icon" data-icon="goal">ゴール</h3>
+          <p class="settings-hint">目的・完了条件・やらないことを書き、詳細の頭の旗か Ctrl+K でセッションを入れます。
+            <strong>チェックを付けるのは自分だけ</strong>で、Claude には渡しません。閉じたゴールは開き直せて、消すこともできます。</p>
         </section>
         <section class="settings-sec">
           <h3 class="settings-h3 has-icon" data-icon="today">今日のまとめ</h3>
@@ -788,6 +806,7 @@
           <p class="settings-hint">書いているところ　<code>%LOCALAPPDATA%\ClaudeDeck\</code></p>
           <p class="settings-hint">　└ <code>config.json</code>　通知・作業フォルダ・起こすときの既定</p>
           <p class="settings-hint">　└ <code>marks.json</code>　ピンとメモ</p>
+          <p class="settings-hint">　└ <code>goals.json</code>　ゴール</p>
           <p class="settings-hint">入れた版の置き場所　<code>%LOCALAPPDATA%\ClaudeDeckApp\</code></p>
         </section>
 
@@ -956,6 +975,55 @@
     <p class="settings-msg" id="memo-msg" role="status"></p>
     <button class="btn" id="memo-clear" type="button">消す</button>
     <button class="btn is-lead" id="memo-save" type="button">保存</button>
+  </div>
+</dialog>
+
+<!-- ゴールを書く窓・セッションを入れる窓（goals.js）。器は .memo-win、中身は設定モーダルのクラスを借りる -->
+<dialog class="memo-win goal-form" id="goal-form" aria-labelledby="goal-form-title">
+  <div class="settings-head">
+    <h2 id="goal-form-title">ゴールを作る</h2>
+    <button class="settings-x" id="goal-form-close" type="button" aria-label="閉じる">&#215;</button>
+  </div>
+  <div class="settings-body">
+    <section class="settings-sec">
+      <label class="settings-label has-icon" data-icon="goal" for="goal-title">題</label>
+      <input class="settings-text" id="goal-title" type="text" autocomplete="off" placeholder="例：ゴール機能を出す">
+      <p class="settings-hint" id="goal-join" hidden></p>
+    </section>
+    <section class="settings-sec">
+      <label class="settings-label" for="goal-purpose">目的（任意）</label>
+      <textarea class="settings-text" id="goal-purpose" rows="3" placeholder="なぜやるのか"></textarea>
+    </section>
+    <section class="settings-sec">
+      <h3 class="settings-label">完了条件（任意）</h3>
+      <ul class="goal-fields" id="goal-criteria"></ul>
+      <button class="btn" id="goal-add" type="button">条件を足す</button>
+    </section>
+    <section class="settings-sec">
+      <label class="settings-label" for="goal-out">やらないこと（任意）</label>
+      <textarea class="settings-text" id="goal-out" rows="2"></textarea>
+    </section>
+    <p class="settings-hint">自分用の控えです。Claude には渡しません。この PC の %LOCALAPPDATA%\ClaudeDeck\goals.json に置きます</p>
+  </div>
+  <div class="settings-foot">
+    <p class="settings-msg" id="goal-form-msg" role="status"></p>
+    <button class="btn" id="goal-cancel" type="button">やめる</button>
+    <button class="btn is-lead" id="goal-save" type="button" title="Ctrl+Enter でも保存できます">保存</button>
+  </div>
+</dialog>
+<dialog class="memo-win" id="goal-pick" aria-labelledby="goal-pick-title">
+  <div class="settings-head">
+    <h2 id="goal-pick-title">ゴールに入れる</h2>
+    <button class="settings-x" id="goal-pick-close" type="button" aria-label="閉じる">&#215;</button>
+  </div>
+  <div class="settings-body">
+    <p class="settings-label memo-for" id="goal-pick-for"></p>
+    <ul class="goal-pick-list" id="goal-pick-list"></ul>
+  </div>
+  <div class="settings-foot">
+    <p class="settings-msg" id="goal-pick-msg" role="status"></p>
+    <button class="btn" id="goal-pick-off" type="button">ゴールから外す</button>
+    <button class="btn" id="goal-pick-new" type="button">新しいゴールを作って入れる</button>
   </div>
 </dialog>
 

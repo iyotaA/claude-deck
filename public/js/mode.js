@@ -1,6 +1,6 @@
 /* 画面のモードの出し入れ。
  *
- * 層7。作業台・書庫・数値の3つを切り替え、骨格の目印（.app のクラス）を付け替える。
+ * 層7。作業台・書庫・数値・ゴールの4つを切り替え、骨格の目印（.app のクラス）を付け替える。
  * 札は左のレール（`nav.navrail`）にあり、名前とキーの出どころは `nav.js` の `MODE_LIST`。
  * 上のバーの題（`#page-title`）にいまのモードの名前を入れるのもここ。
  *
@@ -9,8 +9,8 @@
  * 並べ替えもしていなかった。同じ問いに画面いっぱいを使っていたので、
  * 列を畳んで一覧の状態の見出し（list.js の buildGroupHead）に替えてある。
  *
- * 出す中身は自分で持たない。書庫は archive.js、数値は usage-tab.js が持っていて、
- * どちらも initMode({ onArchive, onUsage }) で外から差す
+ * 出す中身は自分で持たない。書庫は archive.js、数値は usage-tab.js、ゴールは goals-tab.js が持っていて、
+ * どれも initMode({ onArchive, onUsage, onGoals }) で外から差す
  * （同じ層7 どうしなので、向きを持たせずに済む形を選ぶ）。
  */
 import { store, MODES, syncQuery } from './store.js';
@@ -27,12 +27,15 @@ let onUsage = null;
 /** 書庫モードに入ったときに呼ぶもの。main.js が showArchive を差す */
 let onArchive = null;
 
+/** ゴールに入ったときに呼ぶもの。main.js が showGoals を差す */
+let onGoals = null;
+
 /**
  * モードの id → レールの札。節点は dom.js の索引から引く（ここで探し直さない）。
  * @returns {Record<string, HTMLElement>}
  */
 function modeButtons() {
-  return { work: dom.modeWork, archive: dom.modeArchive, usage: dom.modeUsage };
+  return { work: dom.modeWork, archive: dom.modeArchive, usage: dom.modeUsage, goals: dom.modeGoals };
 }
 
 /**
@@ -57,11 +60,13 @@ export function setMode(mode, { sync = true } = {}) {
   store.mode = next;
   const archive = next === 'archive';
   const usage = next === 'usage';
+  const goals = next === 'goals';
 
   // 目印は .app に付ける（.is-list-open と同じ流儀）。骨格の組み替えは
   // archive.css の .is-archive と usage-mode.css の .is-usage が受け持つ
   dom.app.classList.toggle('is-archive', archive);
   dom.app.classList.toggle('is-usage', usage);
+  dom.app.classList.toggle('is-goals', goals);
   const buttons = modeButtons();
   for (const m of MODE_LIST) {
     if (m.id === next) buttons[m.id]?.setAttribute('aria-current', 'page');
@@ -73,17 +78,20 @@ export function setMode(mode, { sync = true } = {}) {
   dom.archive.hidden = !archive;
   dom.usageHead.hidden = !usage;
   dom.usage.hidden = !usage;
+  dom.goalsHead.hidden = !goals;
+  dom.goals.hidden = !goals;
   if (sync) syncQuery();
 
-  if (archive || usage) {
+  if (next !== 'work') {
     // 引き出しを開けっぱなしにしない。一覧そのものが消えるので、
     // 開いたままだと中身の無い紙と膜だけが画面に残る
     closeListAfterPick();
-    // どちらも開いたときだけ引く。書庫は /api/archive、数値は /api/usage で、
+    // 書庫と数値は開いたときだけ引く。書庫は /api/archive、数値は /api/usage で、
     // どちらもファイルを開く窓口なので見ているあいだ撃ち続けない
     // （書庫は検索語が変わったときだけ引き直す）
     if (archive) onArchive?.();
-    else onUsage?.();
+    else if (usage) onUsage?.();
+    else onGoals?.();
     return;
   }
 
@@ -142,17 +150,19 @@ function labelButtons() {
  *   同じ層7 なので、向きを持たせずに済む形を選ぶ）
  * @param {() => void} [opts.onArchive] 書庫モードに入ったときに呼ぶもの。
  *   archive.js の showArchive を差す（onUsage と同じ理由）
+ * @param {() => void} [opts.onGoals] ゴールに入ったときに呼ぶもの。goals-tab.js の showGoals を差す
  */
-export function initMode({ onUsage: fn = null, onArchive: fnArchive = null } = {}) {
+export function initMode({ onUsage: fn = null, onArchive: fnArchive = null, onGoals: fnGoals = null } = {}) {
   onUsage = fn;
   onArchive = fnArchive;
+  onGoals = fnGoals;
   labelButtons();
   const buttons = modeButtons();
   for (const m of MODE_LIST) {
     buttons[m.id]?.addEventListener('click', () => setMode(m.id));
   }
 
-  // 数字キー（1・2・3）。**効かせない場面の判断は nav.js の modeOfKey が持つ。**
+  // 数字キー（1〜4）。**効かせない場面の判断は nav.js の modeOfKey が持つ。**
   // ここは DOM から「入力欄か」「モーダルが開いているか」を測って渡すだけ。
   // いまと同じモードへのキーは何もしない（押しっぱなしの連打で書庫を引き直さない）
   document.addEventListener('keydown', (ev) => {

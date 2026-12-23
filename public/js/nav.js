@@ -13,7 +13,7 @@
  */
 
 /**
- * 画面のモード。**並びがレールの並びで、キーは数字の 1・2・3。**
+ * 画面のモード。**並びがレールの並びで、キーは数字の 1〜4。**
  *
  * キーを数字にしたのは、どのキーボード配列でも同じ位置にあり、
  * Ctrl や Alt と組まなくて済むから（Ctrl+数字はブラウザのタブ切り替えが先に取る）。
@@ -26,6 +26,7 @@ export const MODE_LIST = Object.freeze([
   Object.freeze({ id: 'work', label: '作業台', key: '1', counts: true }),
   Object.freeze({ id: 'archive', label: '書庫', key: '2', counts: false }),
   Object.freeze({ id: 'usage', label: '数値', key: '3', counts: false }),
+  Object.freeze({ id: 'goals', label: 'ゴール', key: '4', counts: false }),
 ]);
 
 /**

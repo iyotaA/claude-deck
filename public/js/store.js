@@ -459,6 +459,8 @@ export const store = {
     /** サーバ側がまだ書庫に対応していない（404）。静かに退く */
     unavailable: false,
   },
+  /** ゴール（goals.js が書く）。list が null は「まだ引けていない」 */
+  goals: { list: null, error: null, limits: null },
   /**
    * 数値タブ（横断集計）の状態。
    *
