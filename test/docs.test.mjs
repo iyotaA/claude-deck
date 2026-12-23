@@ -77,9 +77,9 @@ function listed(text, name) {
   return text.includes(`\`${name}\``);
 }
 
-test('src/ の8つの層のファイルが、ルートの表に全部載っている', () => {
+test('src/ の層のファイルが、ルートの表に全部載っている', () => {
   const map = doc('CLAUDE.md');
-  const layers = ['read', 'parse', 'view', 'notify', 'run', 'update', 'startup', 'shared', 'os'];
+  const layers = ['read', 'parse', 'view', 'notify', 'run', 'update', 'startup', 'marks', 'goals', 'director', 'shared', 'os'];
 
   for (const layer of layers) {
     const line = row(map, `src/${layer}/`);

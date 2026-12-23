@@ -96,20 +96,21 @@ node --test test/state.test.mjs  1ファイルだけ走らせる
 
 ## ファイルの置き場所
 
-`src/` は役割ごとに9つに分けてある。
+`src/` は役割ごとに分けてある。
 import は上から下へ一方向にだけ流れる。逆向きに import したくなったら、置き場所が間違っている。
 
 | 場所 | 役割 | 中身 |
 |---|---|---|
 | `src/read/` | `~/.claude` を読む | `paths` `cache` `registry` `transcript` `tasks` `plans` `subagents` `skills`（索引） `grep`（本文を探す） `follow`（増えたぶんだけ読む） |
 | `src/parse/` | ログを解釈する | `entries` `meta` `state` `ask`（返信待ちが質問で終わっているか） `stage`（いまの工程） `digest` ＋ `digest/`（`limits` `answers` `waits` `trim`） `usage`（数値） `stream`（実行中の行） |
-| `src/view/` | API 応答を組む | `sessions`（一覧） `detail` `summary` `shape` `archive`（書庫） `entry`（原文） `plans`（プランの系譜） `subagent`（調査記録） `usage`（数値） `today`（今日のまとめ） `stages`（工程を追いかける） `query`（クエリの読み取り） |
+| `src/view/` | API 応答を組む | `sessions`（一覧） `detail` `summary` `shape` `archive`（書庫） `entry`（原文） `plans`（プランの系譜） `subagent`（調査記録） `usage`（数値） `today`（今日のまとめ） `said`（最後の発言の全文） `stages`（工程を追いかける） `query`（クエリの読み取り） |
 | `src/notify/` | 回答待ちを外へ知らせる | `index`（配線） `watch`（状態機械） `message`（本文） `config`（読む） `settings`（書く） `slack`（送信） `toast`（Windows の通知の本文と行き先） |
 | `src/run/` | 画面から起こすセッション | `index`（配線） `ledger`（台帳と状態機械） `ask`（許可要求カードの組み立て） `merge`（一覧への合流） `spec`（起動指定の検証と argv） `event`（速報1件の畳み方） `dirs`（起こしてよいフォルダの登録） `defaults`（起こすときの既定値） `rate`（枠の使用率を紙に1枚） |
 | `src/update/` | ランチャが書いた更新の紙を読む | `state` |
 | `src/startup/` | ランチャが書いた自動起動の紙を読む | `state` |
 | `src/marks/` | ピン留めとメモの紙（`marks.json`）を読み書きする | `index`（判断の純関数 ＋ 読み書きの薄い殻） |
 | `src/goals/` | ゴールの紙（`goals.json`）を読み書きする | `index`（判断の純関数 ＋ 読み書きの薄い殻） |
+| `src/director/` | まとめ役を1回呼ぶ（中身と進め方の提案） | `brief`（材料と答えの読み方。純関数） `index`（呼ぶだけの薄い殻） |
 | `src/shared/` | どの層からも使う小道具 | `text`（`oneLine` / `clip`） `tools`（`describeTool` / `isLongRunningTool` / `riskOf`） `appdata`（書き込み先） `configfile`（`config.json` の読み書き） `origin`（書き込み口の門番） `appinfo`（版） `portfile`（`port.json`） `portclaim`（ポートの取り合いの決め方） `env`（止めるスイッチの読み方） `objects`（`isPlainObject`） `lru`（`createLru`。**store は共有しない**） |
 | `src/os/` | OS を叩く | `focus` `claude`（CLI を探す・版を読む・行を割る） `toast`（Windows の通知を1枚出す） |
 
@@ -146,6 +147,10 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 `goals/` も同じ形の末端（書き先は `goals.json` だけ）。違いは2つ。**一覧の行には載せない**（SSE の `goals` で別に流す）。
 **控えを持たず、書くたびに紙を読み直してから変える**（同じ紙を見るサーバーが2つ立つことがあり、
 控えで上書きすると相手のぶんが消える）。読めない紙は空と扱わずに断る。
+
+`director/`（まとめ役）も末端で、`shared/` と `os/claude.mjs` しか import しない。材料（一覧・ゴール・最後の発言）を集めて渡すのは
+`server.mjs` の `brief()`。**押したときに1回だけ** `claude` を呼び、自動では呼ばない（このアプリに「開くだけで枠が減る」ものを作らない）。
+道具と利用者の設定を持たせず、答えは紙に残さず、見返せるように最後の1回ぶんを `server.mjs` がメモリに持つ（`directorState`）。走っているあいだだけ登録簿に出るので、`listSessions` が起こしたフォルダ（`directorDir`）で外す。
 
 入口は12。ここの名前と応答の形は変えない。
 
@@ -271,8 +276,9 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 | `GET /api/usage` | 数値の横断集計。`limit` `days` `model`。上限60件で切り詰め、切ったことを `scanLimited` で返す。日ごとの推移がどの日から全部数えてあるかを `scanFrom` で返す（決められなければ null） |
 | `GET /api/today` | 今日のまとめ。`ago`（0〜6日前）。その日に動いたセッションの決めたことと書き換えたファイル。**その日の行だけ**で digest を組み直す（全文の digest から拾うと前の日のぶんが混ざる）。上限60本で切り、切ったことを `scanLimited` で返す |
 | `GET /api/goals` | ゴールの並びと上限。紙が読めないときは空の並びと理由（`error`） |
+| `GET /api/director` | まとめ役の最後の答え（`last`）・聞いている最中か（`askingSince`）・直前の失敗（`error`）。**ここでは呼ばない**ので枠は減らない |
 | `GET /api/archive` | 書庫（終了したものも含む一覧）。`page` `per` `sort` `q` `deep` `project` `skill` `days`。置き場所とスキルの候補は `meta` に載る |
-| `GET /api/stream` | SSE。`sessions` / `tick` / `error` / `reveal` / `goals` イベント |
+| `GET /api/stream` | SSE。`sessions` / `tick` / `error` / `reveal` / `goals` / `director` イベント |
 | `GET /api/runs` | 画面から起こしたぶんの台帳。まだ会話ログが無い時期でも、ここには最初から出ている。枠の使用率（`rate`）は行ではなく**封筒に1つ**（アカウント共通の値なので） |
 | `GET /api/runs/options` | 起こすフォームの選択肢。cwd の候補・権限モード・**モデルの候補**・思考量・予算の範囲・CLI の様子・いまの本数 |
 | `GET /api/runs/events?from=<seq>` | 取りこぼしの穴埋め。SSE が切れているあいだの速報を拾う |
@@ -286,6 +292,7 @@ import は上から下へ一方向にだけ流れる。逆向きに import し�
 | `POST /api/focus?pid=N` | ターミナルの窓を前面に出す |
 | `POST /api/marks` | ピンとメモを1件変える（`{ sessionId, pinned?, memo? }`。キーが無い＝触らない）。書いたら一覧を組み直して push する。長すぎるメモと 200 件を超える新しい1件は理由つきで断る |
 | `POST /api/goals` | ゴールを1つ変える（`op` = `create` / `update` / `check` / `close` / `delete` / `link`）。本文の上限は `GOAL_BODY_MAX`（32KB）。上限を超えたら理由つきで断る。書いたら SSE の `goals` で全部の窓へ流す |
+| `POST /api/director` | まとめ役に聞く。動いているセッション（上限20）の中身と進め方の提案を返す。**枠を使う**ので GET にしない（門番を通す）。答えが返るまで待たせる（5本で30秒弱、20本で1分弱。最長2分）。重なったら相乗り。応答は `GET` と同じ形で、始まりと終わりを SSE の `director` で全部の窓へ流す。上限で見なかった数は `last.omitted`、答えに出てこなかったものは `last.missing` |
 | `POST /api/reveal?session=<id>` | 開いている窓に「このセッションを出して」を速報（`reveal`）で伝える。Windows の通知を押したときにランチャが叩く。応答の `clients` は受け取った窓の数（0 ならランチャが `?session=` 付きで新しく開く） |
 | `POST /api/runs` | セッションを1本起こす。202 を返し、以降は速報で追う |
 | `POST /api/runs/:id/input` | 走っている（または待っている）ものへ1行送る |

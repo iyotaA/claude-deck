@@ -1,0 +1,192 @@
+/* まとめ役。画面（.is-director）と、一覧の頭の下の入口。
+ *
+ * 報告書の形なので、**箱で区切らない。** 階層は字の大きさと余白、区切りは横罫で作る。
+ * 面を塗るのは「決めてほしいこと」（.director-ask）だけ。
+ * 盤の組み替えは goals.css と同じ形（.is-insp-open を並べて書く理由は usage-mode.css）。
+ */
+
+.is-director .deck,
+.is-director.is-insp-open .deck {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.is-director .list-pane,
+.is-director .detail-pane,
+.is-director .insp,
+.is-director .list-toggle { display: none; }
+
+/* 一覧の頭の下の入口。塗らない（塗る面は詳細の次の一手に譲る） */
+.director-line {
+  padding: .4rem .75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.director-line .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  width: 100%;
+}
+
+.director-head .btn { flex: none; margin-left: auto; white-space: nowrap; }
+#director-msg { min-width: 0; overflow-wrap: anywhere; }
+#director-msg[data-tone="bad"] { color: var(--hot); }
+#director-time { flex: none; font-variant-numeric: tabular-nums; }
+
+.director-pane {
+  min-height: 0;
+  padding: 1.5rem 1.25rem 3rem;
+  background: var(--bg);
+  overflow-y: auto;
+  font-size: var(--fs-3);
+  line-height: var(--lh-read);
+}
+
+.director-pane[hidden] { display: none; }
+
+/* 1行は全角で52字くらいまで。これより広いと、行を変えるたびに目が遠くへ戻る */
+.director-pane :is(p, ul, ol, dl, dd) { margin: 0; }
+.director-pane > :is(section, p, ul) { max-width: 52.5rem; margin-inline: auto; }
+.director-pane :is(p, li, dd) { overflow-wrap: anywhere; }
+
+/* 前のまとまりとは広く、見出しと自分の中身は狭く */
+.director-sec + .director-sec { margin-top: 2.5rem; }
+
+.director-sec > h2 {
+  margin: 0 0 .75rem;
+  font-size: var(--fs-5);
+  line-height: 1.4;
+}
+
+.director-over { display: grid; gap: .3rem; }
+
+/* 題のボタン。下の1本へ飛ぶ */
+.director-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.director-link:hover { text-decoration: underline; }
+
+.director-ask {
+  padding: 0 1.1rem;
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  list-style: none;
+}
+
+.director-ask li { padding: 1rem 0; }
+.director-ask li + li { border-top: 1px solid var(--border-strong); }
+.director-ask .director-link { font-size: var(--fs-1); }
+.director-ask .q { font-weight: 700; }
+
+/* 名前と中身の対。名前の列をそろえると、縦に目で追える */
+.director-pane dl {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: .6rem .75rem;
+}
+
+.director-ask dl { gap: .2rem .75rem; margin-top: .4rem; font-size: var(--fs-2); }
+.director-pane dt { color: var(--fg-muted); font-size: var(--fs-1); line-height: 1.9; }
+.director-pane dd :is(ul, ol) { padding-left: 1.3rem; }
+
+/* 表。横にあふれるぶんは器の中で送る */
+.director-scroll { overflow-x: auto; }
+.director-pane table { width: 100%; border-collapse: collapse; font-size: var(--fs-2); line-height: 1.6; }
+
+.director-pane :is(th, td) {
+  padding: .55rem .75rem .55rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.director-pane th { color: var(--fg-muted); font-size: var(--fs-1); white-space: nowrap; }
+.director-pane td { min-width: 7.5rem; }
+
+.director-pane .n {
+  width: 2rem;
+  min-width: 2rem;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.director-state { color: var(--fg-muted); font-size: var(--fs-1); }
+
+.director-dot {
+  display: inline-block;
+  width: .5rem;
+  height: .5rem;
+  margin-right: .4rem;
+  border-radius: 50%;
+}
+
+.director-state.is-moved { color: var(--fg); font-weight: 700; }
+
+.director-item { border-top: 1px solid var(--border); }
+.director-item:last-child { border-bottom: 1px solid var(--border); }
+
+.director-item summary {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  padding: .7rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.director-item summary::-webkit-details-marker { display: none; }
+.director-item summary .n { flex: none; width: 1.25rem; min-width: 0; }
+.director-item summary .name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.director-item summary:hover .name { text-decoration: underline; }
+
+/* 開け閉めの印 */
+.director-item summary::after {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: .45rem;
+  height: .45rem;
+  margin: 0 .3rem;
+  border: solid var(--fg-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.director-item[open] summary::after { transform: rotate(-135deg); }
+.director-item dl { padding: .2rem 0 0 1.75rem; }
+
+.director-pane .director-foot {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .9rem 0 1.4rem 1.75rem;
+  color: var(--fg-muted);
+  font-size: var(--fs-1);
+}
+
+.director-pane .director-notes {
+  margin-block-start: 1.75rem;
+  padding-left: 1.2rem;
+  color: var(--fg-muted);
+  font-size: var(--fs-1);
+}
+
+.director-none { color: var(--fg-muted); }
+
+@media (max-width: 860px) {
+  .director-pane { padding: 1rem .9rem 2rem; }
+  /* 名前を上、中身を下に積む */
+  .director-pane dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .director-pane dd + dt { margin-top: .5rem; }
+  .director-item dl,
+  .director-pane .director-foot { padding-left: 0; }
+}

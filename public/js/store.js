@@ -461,6 +461,8 @@ export const store = {
   },
   /** ゴール（goals.js が書く）。list が null は「まだ引けていない」 */
   goals: { list: null, error: null, limits: null },
+  /** まとめ役（director.js が書く）。last は最後の答え、askingSince は聞きはじめた時刻。loaded が偽なら「まだ引けていない」 */
+  director: { last: null, askingSince: null, error: null, loaded: false },
   /**
    * 数値タブ（横断集計）の状態。
    *

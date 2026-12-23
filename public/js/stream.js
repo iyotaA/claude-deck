@@ -13,6 +13,7 @@ import { renderDetailIfNeeded } from './detail.js';
 import { isZoomed, syncZoomWaits } from './zoom.js';
 import { getJson } from './api.js';
 import { takeGoals, loadGoals } from './goals.js';
+import { takeDirector, loadDirector } from './director.js';
 
 const initialSession = query.get('session');
 let firstApply = true;
@@ -162,10 +163,18 @@ export function connect() {
     setLive('on', 'つながっています');
     // 切れているあいだに別の窓で変えたゴールは速報で届いていないので、つながるたびに引き直す
     loadGoals();
+    loadDirector();
   });
   source.addEventListener('goals', (ev) => {
     try {
       takeGoals(JSON.parse(ev.data));
+    } catch {
+      /* 壊れたフレームは捨てる */
+    }
+  });
+  source.addEventListener('director', (ev) => {
+    try {
+      takeDirector(JSON.parse(ev.data));
     } catch {
       /* 壊れたフレームは捨てる */
     }

@@ -32,6 +32,8 @@
      あちらは詳細ペインの右の紙（インスペクタ）でも使う -->
 <link rel="stylesheet" href="css/usage-mode.css">
 <link rel="stylesheet" href="css/goals.css">
+<!-- .today-win（archive.css）を上書きするので、それより後ろ -->
+<link rel="stylesheet" href="css/director.css">
 <link rel="stylesheet" href="css/zoom.css">
 <link rel="stylesheet" href="css/narrow.css">
 </head>
@@ -68,6 +70,7 @@
     <button class="navrail-item" id="mode-archive" type="button"></button>
     <button class="navrail-item" id="mode-usage" type="button"></button>
     <button class="navrail-item" id="mode-goals" type="button"></button>
+    <button class="navrail-item" id="mode-director" type="button"></button>
     <!-- 今日のまとめ。モードではなく窓が開く（today.js）。書庫の頭にも同じ入口がある -->
     <button class="navrail-item" id="today-open" type="button"
             aria-label="今日のまとめ" data-tip="今日のまとめ"></button>
@@ -253,6 +256,13 @@
       <button class="btn is-lead" id="goals-new" type="button">ゴールを作る</button>
     </div>
     <div class="goals-pane" id="goals" hidden></div>
+    <!-- まとめ役。中身は director-tab.js。秒の数字は毎秒読み上げさせないよう、role="status" の外に置く -->
+    <div class="list-head director-head" id="director-head" hidden>
+      <span id="director-msg" role="status" data-tone=""></span>
+      <span id="director-time" aria-hidden="true"></span>
+      <button class="btn" id="director-ask" type="button">まとめ役に聞く</button>
+    </div>
+    <div class="director-pane" id="director" hidden></div>
     <section class="list-pane" id="list-pane" aria-label="セッション一覧">
       <!-- タブは外した。書庫はモード（.deck の直下）へ出したので、ここに出せるものは
            稼働中の一覧ひとつしか無い。**閉じるボタンはこの帯へ移した。**
@@ -271,6 +281,11 @@
         </div>
         <!-- 引き出しのときだけ出る（狭い窓）。開いている間は作業台の左上の開閉ボタンが引き出しの下に隠れるため -->
         <button class="drawer-close" id="list-close" type="button" aria-label="一覧を閉じる">&#215;</button>
+      </div>
+      <!-- まとめ役（director.js）。動いているセッションを見渡して、中身と進め方の提案を画面で出す。
+           答えがまだ無いときだけ、押すと claude を1回呼ぶ。あれば出すだけ -->
+      <div class="director-line">
+        <button class="btn" id="director-open" type="button">まとめ役に聞く</button>
       </div>
       <!-- 離れてる間の変化（5分以上離れて戻ったとき）。中身は list.js の paintAway が組む。
            **初めは隠しておく** … 離れた記録が1度も無いときは何も出さない（「変化なし」とも言わない）。
@@ -618,7 +633,7 @@
 
         <section class="settings-sec">
           <h3 class="settings-h3">左のレール</h3>
-          <p class="settings-hint">どのモードでも左端に出ます。上から作業台・書庫・数値・ゴール・今日のまとめ、
+          <p class="settings-hint">どのモードでも左端に出ます。上から作業台・書庫・数値・ゴール・まとめ役・今日のまとめ、
             下に枠の使用率の輪と、設定・このアプリについて。絵に触ると名前が出ます。</p>
           <p class="settings-hint">作業台の絵の赤い数は、<strong>答えないと1行も進まないセッションの数</strong>です。
             無いときは数を出しません。</p>
@@ -645,7 +660,7 @@
           <ul class="about-keys">
             <li><span class="k"><kbd>Ctrl</kbd><kbd>K</kbd></span><span>やりたいことを打って探す</span></li>
             <!-- 入力欄に焦点があるときと窓が開いているときは効かない（指示文に数字を書いている最中に画面を替えない） -->
-            <li><span class="k"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span><span>作業台・書庫・数値・ゴールへ移る（入力欄の外で）</span></li>
+            <li><span class="k"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd></span><span>作業台・書庫・数値・ゴール・まとめ役へ移る（入力欄の外で）</span></li>
             <li><span class="k"><kbd>↑</kbd><kbd>↓</kbd></span><span>一覧のセッションを移る</span></li>
             <li><span class="k"><kbd>Ctrl</kbd><kbd>Enter</kbd></span><span>指示を送る・セッションを起こす</span></li>
             <li><span class="k"><kbd>Esc</kbd></span><span>開いている窓を閉じる</span></li>
@@ -694,6 +709,13 @@
           <h3 class="settings-h3 has-icon" data-icon="goal">ゴール</h3>
           <p class="settings-hint">目的・完了条件・やらないことを書き、詳細の頭の旗か Ctrl+K でセッションを入れます。
             <strong>チェックを付けるのは自分だけ</strong>で、Claude には渡しません。閉じたゴールは開き直せて、消すこともできます。</p>
+        </section>
+        <section class="settings-sec">
+          <h3 class="settings-h3 has-icon" data-icon="bubble">まとめ役</h3>
+          <p class="settings-hint">動いているセッションを見渡して、決めてほしいことと、どう進めるとよさそうかを1枚にまとめます。
+            <strong>聞いたときに1回だけ claude を呼び、そのぶん枠を使います。</strong>
+            最後の答えは左のレールの <strong>まとめ役</strong> でいつでも見返せて、見返すだけなら枠は使いません（アプリを止めると消えます）。
+            渡すのは題・状態・最後の指示と発言の一部・ゴールで、会話の全文は渡しません。許可や返信を代わりにすることはありません。</p>
         </section>
         <section class="settings-sec">
           <h3 class="settings-h3 has-icon" data-icon="today">今日のまとめ</h3>

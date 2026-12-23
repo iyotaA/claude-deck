@@ -37,6 +37,7 @@ import { closeOnBackdrop } from './modal.js';
 import { setPin, openMemo } from './marks.js';
 import { goalFor, openGoalForm, openGoalPick } from './goals.js';
 import { openToday } from './today.js';
+import { openDirector } from './director.js';
 import { MODE_LIST } from './nav.js';
 import { canFocusTerminal } from './next-step.js';
 import { runFor } from './runs.js';
@@ -52,6 +53,8 @@ const MODE_WORDS = {
     hay: 'モード usage トークン 集計 横断 スキル' },
   goals: { name: 'ゴールへ移る', desc: '何が揃ったら終わりかと、そのために動いているセッションを見る',
     hay: 'モード goal 目標 完了条件' },
+  director: { name: 'まとめ役へ移る', desc: '最後に聞いた見立てを見返す（聞き直さない）',
+    hay: 'モード director 見立て 見返す' },
 };
 
 // モードの札。**二値に畳まない。** 三項で「監視盤か作業台か」と書くと、
@@ -194,6 +197,17 @@ function buildAll() {
     desc: '決めたことと書き換えたファイルを1枚に（Markdown でコピーできる）',
     hay: hay('まとめ 今日 きょう 日報 引き継ぎ today summary'),
     run: openToday,
+  });
+
+  // まとめ役。画面を移して、答えがまだ無ければ聞く（あれば出すだけで、枠は使わない）。
+  // 下の「まとめ役へ移る」は見るだけで、無くても聞かない
+  out.push({
+    group: '出す・畳む',
+    verb: 'まとめ役',
+    name: 'まとめ役に聞く',
+    desc: '動いているセッションの中身と、進め方の提案',
+    hay: hay('まとめ役 聞く 相談 提案 状況 要約 次 director'),
+    run: openDirector,
   });
 
   // モードの切り替えは出してよい。替わるのは画面だけで、

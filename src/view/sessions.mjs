@@ -16,6 +16,7 @@ import { extractMeta } from '../parse/meta.mjs';
 import { lastQuestionOf } from '../parse/ask.mjs';
 import { STAGE_LABELS, stageOf } from '../parse/stage.mjs';
 import { RISK_LABELS } from '../shared/tools.mjs';
+import { isDirectorCwd } from '../shared/appdata.mjs';
 import { identity, stateFields } from './shape.mjs';
 import { createStageTracker } from './stages.mjs';
 
@@ -207,10 +208,13 @@ export function summarizeRows(rows) {
  *   （ピンを付けたもの。src/marks の keepIds）。**任意の引数として足しただけで、応答の形は変えない**
  */
 export async function listSessions(now = Date.now(), { keep = null } = {}) {
-  const [{ entries: registryEntries, readErrors }, index] = await Promise.all([
+  const [{ entries: registered, readErrors }, index] = await Promise.all([
     readRegistry(),
     indexTranscripts(),
   ]);
+
+  // まとめ役（src/director/）は走っているあいだだけ登録簿に出る。利用者のセッションではないので外す
+  const registryEntries = registered.filter((r) => !isDirectorCwd(r.cwd));
 
   for (const [sessionId, rec] of index) rec.sessionId = sessionId;
 
