@@ -36,6 +36,8 @@ import { setMode } from './mode.js';
 import { closeOnBackdrop } from './modal.js';
 import { setPin, openMemo } from './marks.js';
 import { goalFor, openGoalForm, openGoalPick } from './goals.js';
+import { openHandoff } from './handoff.js';
+import { offerOf } from './handoff-text.js';
 import { openToday } from './today.js';
 import { openDirector } from './director.js';
 import { MODE_LIST } from './nav.js';
@@ -149,6 +151,18 @@ function buildAll() {
       desc: cur.memo ?? '自分だけのひとこと（200 字まで）',
       hay: hay('メモ memo 書く 直す', cur.title, cur.name),
       run: () => openMemo({ sessionId: cur.sessionId, memo: cur.memo, title: cur.title || cur.name }),
+    });
+  }
+
+  // 引き継ぐ。窓が開くだけで、起こすのはその中のボタン。頭のボタンが出ない場面でもここからは開ける
+  if (cur?.sessionId) {
+    out.push({
+      group: '動かす',
+      verb: '引き継ぐ',
+      name: cur.title || cur.name || '選んでいるセッション',
+      desc: '次のセッションへの指示を、下書き入りで開く',
+      hay: hay('引き継ぐ 引き継ぎ handoff 調査 実装 レビュー 渡す', cur.title, cur.name),
+      run: () => openHandoff({ sessionId: cur.sessionId, title: cur.title || cur.name }, offerOf(cur) ?? undefined),
     });
   }
 

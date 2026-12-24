@@ -54,6 +54,7 @@ import { loadGoals, saveGoals, applyGoal, GOAL_LIMITS } from './src/goals/index.
 import { createDirector } from './src/director/index.mjs';
 import { buildMaterial, pickRows } from './src/director/brief.mjs';
 import { readSaid } from './src/view/said.mjs';
+import { getHandoff } from './src/view/handoff.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, 'public');
@@ -1773,6 +1774,13 @@ const server = http.createServer((req, res) => {
   const usageMatch = /^\/api\/sessions\/([\w.-]{1,80})\/usage$/.exec(pathname);
   if (usageMatch) {
     serveAsync(res, getSessionUsage(usageMatch[1]), 'そのセッションが見つかりません');
+    return;
+  }
+
+  // 次のセッションへ引き継ぐ下書きの材料。窓を開いたときだけ引く
+  const handoffMatch = /^\/api\/sessions\/([\w.-]{1,80})\/handoff$/.exec(pathname);
+  if (handoffMatch) {
+    serveAsync(res, getHandoff(handoffMatch[1]), 'そのセッションの会話ログが見つかりません');
     return;
   }
 

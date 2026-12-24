@@ -13,7 +13,7 @@
  * ── 手がかり ────────────────────────────────────────────
  *
  *   編集       Edit / Write / NotebookEdit が成功した
- *   レビュー   レビュー系のスキルを呼んだ（コマンドで打ったものも）
+ *   レビュー   レビュー系のスキルを呼んだ（コマンドで打ったものも）／レビューへの引き継ぎの指示が来た
  *   コミット   git commit が成功した
  *   PR         gh pr create が成功した
  *
@@ -22,7 +22,7 @@
  * **見えないもの。** Bash の `sed` やリダイレクトでの書き換えと、別のターミナルで打ったコミット。
  * 札は「ログに残った最後の手がかり」であって、作業ツリーの状態ではない。
  */
-import { isMainline, slashCommandOf, toolResults, toolUses } from './entries.mjs';
+import { isMainline, isUserPrompt, slashCommandOf, textOf, toolResults, toolUses } from './entries.mjs';
 
 /**
  * 札の日本語。**語彙の出どころはここ1つ**（`listSessions` の `meta.stageLabels` で画面へ配る）。
@@ -30,10 +30,23 @@ import { isMainline, slashCommandOf, toolResults, toolUses } from './entries.mjs
 export const STAGE_LABELS = Object.freeze({
   planning: Object.freeze({ text: '計画中', tip: 'プランモードで動いています' }),
   editing: Object.freeze({ text: '編集中', tip: '最後の手がかりはファイルの編集です（コミットはまだ見えていません）' }),
-  reviewing: Object.freeze({ text: 'レビュー中', tip: '最後の手がかりはレビューのスキルの呼び出しです' }),
+  reviewing: Object.freeze({ text: 'レビュー中', tip: '最後の手がかりはレビューの始まりです（スキルの呼び出しか、引き継ぎの指示）' }),
   committed: Object.freeze({ text: 'コミット済み', tip: '最後の手がかりは git commit です。Bash での書き換えは見えません' }),
   'pr-open': Object.freeze({ text: 'PR 済み', tip: '最後の手がかりは gh pr create です。マージされたかは見ていません' }),
 });
+
+/**
+ * レビューへの引き継ぎの下書きの1行目。**画面側（`public/js/handoff-text.js`）が書く行の写し**
+ * （`test/handoff.test.mjs` が突き合わせる）。
+ */
+export const REVIEW_HANDOFF_HEAD = '# 引き継ぎ：レビュー';
+/** 指示の頭がその1行か。貼り付けた文には CLI が囲みを付ける（実測 2026-12-23） */
+const REVIEW_HANDOFF_RE = new RegExp(`^(?:<pasted_content[^>]*>\\s*)?${REVIEW_HANDOFF_HEAD}(?:\\s|$)`);
+/**
+ * 引き継ぎで始まったレビュー（`state.stage` の中だけの語。画面へは `reviewing` で出す）。
+ * この道のレビューはプランモードで動かすので、`planning` に負けると終わっても次へ渡せない。
+ */
+const HANDOFF_REVIEW = 'handoff-review';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -181,7 +194,7 @@ export function mayMatter(state, line) {
   if (state.pending.size > 0 && line.includes('"tool_result"')) {
     for (const id of state.pending.keys()) if (line.includes(id)) return true;
   }
-  return line.includes('<command-name>');
+  return line.includes('<command-name>') || line.includes(REVIEW_HANDOFF_HEAD);
 }
 
 /**
@@ -217,15 +230,18 @@ export function feedStage(state, entry) {
 
   const slash = slashCommandOf(entry);
   if (slash && isReviewSkill(slash.command)) state.stage = 'reviewing';
+  if (isUserPrompt(entry) && REVIEW_HANDOFF_RE.test(textOf(entry))) state.stage = HANDOFF_REVIEW;
 }
 
 /**
  * 札に出す語。プランモードは「いまのモード」そのものなので、過去の手がかりより強い。
+ * 例外は引き継ぎで始まったレビュー（`HANDOFF_REVIEW`）。
  *
  * @param {string|null} stage ログから読んだ最後の手がかり
  * @param {string|null} permissionMode いまの権限モード
  * @returns {string|null} `STAGE_LABELS` の鍵。手がかりが無ければ null
  */
 export function stageOf(stage, permissionMode) {
+  if (stage === HANDOFF_REVIEW) return 'reviewing';
   return permissionMode === 'plan' ? 'planning' : stage ?? null;
 }

@@ -47,6 +47,8 @@ import { detailActions, summaryBlock } from './detail-head.js';
 import { setPin, openMemo } from './marks.js';
 import { goalFor, openGoal, openGoalPick } from './goals.js';
 import { progressText } from './goal-view.js';
+import { handoffButton } from './handoff.js';
+import { offerOf } from './handoff-text.js';
 import { waitingBlock } from './detail-wait.js';
 import {
   decisionsPanel, todoPanel, compactionPanel, timelinePanel, filesPanel, basicsPanel,
@@ -261,6 +263,8 @@ function detailKeyOf() {
     row?.pinned ? 'pin' : '',
     row?.memo ?? '',
     goalStamp(),
+    // 引き継ぎを勧めるか。工程が変わっただけでは状態が動かないので、混ぜないとボタンが出ない
+    offerOf(row) ?? '',
     // 止まっている操作の種類の札も出すので混ぜる（変わったのに鍵が同じだと古い札が残る）
     w ? `${w.tool ?? ''}${w.detail ?? ''}${w.risk ?? ''}` : '',
     // 数値は詳細より遅れて届く。入れておかないと、届いてもパネルが出ない。
@@ -756,7 +760,7 @@ function renderHead(row, composer) {
 
   const step = nextStep(row, { runState: runFor(row.sessionId)?.state ?? null, composer });
   const act = el('div', 'detail-actions');
-  act.append(pinButton(row), memoButton(row), goalButton(row), inspButton(), ...detailActions(row, step));
+  act.append(pinButton(row), memoButton(row), goalButton(row), inspButton(), ...detailActions(row, step, handoffButton(row)));
   top.append(main, act);
   inner.append(top);
 
