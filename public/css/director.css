@@ -33,7 +33,6 @@
 .director-head .btn { flex: none; margin-left: auto; white-space: nowrap; }
 #director-msg { min-width: 0; overflow-wrap: anywhere; }
 #director-msg[data-tone="bad"] { color: var(--hot); }
-#director-time { flex: none; font-variant-numeric: tabular-nums; }
 
 .director-pane {
   min-height: 0;
@@ -45,6 +44,61 @@
 }
 
 .director-pane[hidden] { display: none; }
+
+/* 待っているあいだの覆い。前は頭の1行の字と秒数だけで、動いているのか止まっているのか
+   分からなかった（実際に使っての指摘）。真ん中に回る輪を出す。
+   紙と同じマスに重ねる。**紙の側にもマスを書く** … 片方だけだと、自動で置かれる紙が次の行へ押し出される */
+.director-pane,
+.director-busy { grid-area: 2 / 1; }
+
+/* 前の答えは薄くして残す（読める・送れる）。覆いは押す操作を受けない */
+.director-pane.is-waiting > * { opacity: .35; }
+
+.director-busy { display: none; }
+
+.is-director .director-busy:not([hidden]) {
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  min-height: 0;
+  padding: 1rem;
+  pointer-events: none;
+}
+
+.director-busy-card {
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+  max-width: 24rem;
+  padding: 1.75rem 2rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  text-align: center;
+}
+
+.director-busy-card p { margin: 0; }
+
+.director-ring {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: .75rem;
+  border: 4px solid color-mix(in srgb, var(--calm) 22%, transparent);
+  border-top-color: var(--calm);
+  border-radius: 50%;
+  animation: director-spin .9s linear infinite;
+}
+
+.director-busy-title { font-size: var(--fs-4); font-weight: 700; }
+.director-busy-time { font-size: var(--fs-3); font-variant-numeric: tabular-nums; }
+.director-busy-note { color: var(--fg-muted); font-size: var(--fs-1); line-height: 1.7; white-space: pre-line; text-wrap: balance; }
+
+@keyframes director-spin { to { transform: rotate(360deg); } }
+
+/* 動きを減らす設定でも輪は止めず、ゆっくり回す（理由は update.css の同じ所） */
+@media (prefers-reduced-motion: reduce) {
+  .director-busy .director-ring { animation-duration: 2.4s !important; }
+}
 
 /* 1行は全角で52字くらいまで。これより広いと、行を変えるたびに目が遠くへ戻る */
 .director-pane :is(p, ul, ol, dl, dd) { margin: 0; }
