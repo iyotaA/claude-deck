@@ -32,6 +32,7 @@
      あちらは詳細ペインの右の紙（インスペクタ）でも使う -->
 <link rel="stylesheet" href="css/usage-mode.css">
 <link rel="stylesheet" href="css/goals.css">
+<link rel="stylesheet" href="css/handoff.css">
 <!-- .today-win（archive.css）を上書きするので、それより後ろ -->
 <link rel="stylesheet" href="css/director.css">
 <link rel="stylesheet" href="css/zoom.css">
@@ -623,12 +624,13 @@
 
       <div class="settings-pane" data-sec="screen">
         <section class="settings-sec">
-          <h3 class="settings-h3">画面は4つのモード</h3>
+          <h3 class="settings-h3">画面は5つのモード</h3>
           <p class="settings-hint"><strong>作業台</strong> — いま動いているものを見て、答える場所。</p>
           <p class="settings-hint"><strong>書庫</strong> — 終わったものも含めて、過去を探す場所。</p>
           <p class="settings-hint"><strong>数値</strong> — セッションを跨いで、何が文脈を食っているかを見る場所。</p>
           <p class="settings-hint"><strong>ゴール</strong> — 何が揃ったら終わりかと、そのために動いているセッションを見る場所。</p>
-          <p class="settings-hint">左のレールの絵か、数字キーの <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> で移ります。</p>
+          <p class="settings-hint"><strong>まとめ役</strong> — 決めてほしいことと進め方の提案を、1枚で見る場所。</p>
+          <p class="settings-hint">左のレールの絵か、数字キーの <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd> で移ります。</p>
         </section>
 
         <section class="settings-sec">
@@ -708,7 +710,14 @@
         <section class="settings-sec">
           <h3 class="settings-h3 has-icon" data-icon="goal">ゴール</h3>
           <p class="settings-hint">目的・完了条件・やらないことを書き、詳細の頭の旗か Ctrl+K でセッションを入れます。
-            <strong>チェックを付けるのは自分だけ</strong>で、Claude には渡しません。閉じたゴールは開き直せて、消すこともできます。</p>
+            <strong>チェックを付けるのは自分だけ</strong>です。Claude に渡るのは、まとめ役に聞いたときと、引き継ぐときだけです。閉じたゴールは開き直せて、消すこともできます。</p>
+        </section>
+        <section class="settings-sec">
+          <h3 class="settings-h3 has-icon" data-icon="handoff">引き継ぐ</h3>
+          <p class="settings-hint">コミットか PR まで済んで手が止まると、詳細の頭に <strong>レビューへ引き継ぐ</strong> が出ます。
+            レビューが終わったものには <strong>指摘を実装へ引き継ぐ</strong> が出ます。ほかの場面では Ctrl+K の「引き継ぐ」から開けます。
+            開くと、前の作業をまとめた指示が入っています。直してからコピーするか、この画面で起こしてください。
+            <strong>押すまで何も始まらず</strong>、下書きを作るのに枠は使いません。</p>
         </section>
         <section class="settings-sec">
           <h3 class="settings-h3 has-icon" data-icon="bubble">まとめ役</h3>
@@ -1025,7 +1034,7 @@
       <label class="settings-label" for="goal-out">やらないこと（任意）</label>
       <textarea class="settings-text" id="goal-out" rows="2"></textarea>
     </section>
-    <p class="settings-hint">自分用の控えです。Claude には渡しません。この PC の %LOCALAPPDATA%\ClaudeDeck\goals.json に置きます</p>
+    <p class="settings-hint">自分用の控えです。Claude に渡るのは、まとめ役に聞いたときと、引き継ぐときだけです。この PC の %LOCALAPPDATA%\ClaudeDeck\goals.json に置きます</p>
   </div>
   <div class="settings-foot">
     <p class="settings-msg" id="goal-form-msg" role="status"></p>
@@ -1046,6 +1055,27 @@
     <p class="settings-msg" id="goal-pick-msg" role="status"></p>
     <button class="btn" id="goal-pick-off" type="button">ゴールから外す</button>
     <button class="btn" id="goal-pick-new" type="button">新しいゴールを作って入れる</button>
+  </div>
+</dialog>
+
+<!-- 次のセッションへ引き継ぐ（handoff.js）。入口は詳細の頭と Ctrl+K。役割の札は handoff.js が組む。
+     塗るのは「指示をコピー」の1つだけ -->
+<dialog class="memo-win handoff-win" id="handoff" aria-labelledby="handoff-title">
+  <div class="settings-head">
+    <h2 id="handoff-title">次のセッションへ引き継ぐ</h2>
+    <button class="settings-x" id="handoff-close" type="button" aria-label="閉じる">&#215;</button>
+  </div>
+  <div class="settings-body">
+    <p class="settings-label memo-for" id="handoff-for"></p>
+    <div class="live-filter" id="handoff-roles" role="group" aria-label="次のセッションの役割"></div>
+    <textarea class="settings-text" id="handoff-text" aria-label="最初の指示" spellcheck="false"></textarea>
+    <div id="handoff-notes"></div>
+  </div>
+  <div class="settings-foot">
+    <p class="settings-msg" id="handoff-msg" role="status"></p>
+    <button class="btn" id="handoff-show" type="button" hidden>詳細を開く</button>
+    <button class="btn" id="handoff-start" type="button">この画面で起こす</button>
+    <button class="btn is-lead" id="handoff-copy" type="button">指示をコピー</button>
   </div>
 </dialog>
 

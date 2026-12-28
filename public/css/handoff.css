@@ -1,0 +1,26 @@
+/* 次のセッションへ引き継ぐ窓。器は .memo-win、欄と足は設定モーダル、役割の札は .live-filter を借りる。
+   指示の欄が主役なので、余った高さは全部そこへ渡す（窓の高さは固定。役割を替えても上下に跳ねない） */
+.handoff-win { width: min(46rem, calc(100vw - 2rem)); }
+.handoff-win[open] { display: flex; flex-direction: column; height: min(46rem, calc(100vh - 3rem)); }
+
+.handoff-win .settings-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .7rem;
+  min-height: 0;
+  max-height: none;
+}
+
+.handoff-win .memo-for { flex: none; margin: 0; }
+.handoff-win .live-filter { align-self: flex-start; }
+.handoff-win textarea { flex: 1; min-height: 8rem; width: 100%; resize: none; line-height: var(--lh-read); }
+.handoff-win .settings-hint { margin: 0; }
+.handoff-win .settings-hint + .settings-hint { margin-top: .2rem; }
+
+/* 狭い窓では、一言をボタンの上の行に出す（横に並べると1字ずつ折り返す） */
+@media (max-width: 40rem) {
+  .handoff-win .settings-foot { flex-wrap: wrap; justify-content: flex-end; }
+  .handoff-win .settings-msg:not(:empty) { flex-basis: 100%; }
+}

@@ -12,7 +12,7 @@
  *   層1  store.js（kinds.js を直に見る）/ panel.js / detail-head.js / usage-chart.js
  *   層2  rows.js / drawer.js / zoom.js / goals.js / director.js / resize.js / runs.js / away-watch.js /
  *        timeline/（外からは index.js の1枚として見る）
- *   層3  detail-wait.js / detail-panels.js / agents.js / usage-panel.js /
+ *   層3  detail-wait.js / detail-panels.js / agents.js / usage-panel.js / handoff.js /
  *        run-view.js / run-resume.js
  *   層4  detail.js
  *   層5  session.js
@@ -72,6 +72,7 @@ import { showUsage, initUsageTab } from './usage-tab.js';
 import { initMode, setMode } from './mode.js';
 import { select, detailCache } from './session.js';
 import { initGoals } from './goals.js';
+import { initHandoff } from './handoff.js';
 import { initGoalsTab, showGoals, renderGoals, revealGoal } from './goals-tab.js';
 import { setLive, fetchOnce, connect, onReveal, onRows } from './stream.js';
 import { initSettings } from './settings.js';
@@ -160,6 +161,13 @@ initGoals({
     closeZoom();
     setMode('goals');
     revealGoal(id);
+  },
+});
+// 引き継ぐ窓。起こした直後は一覧に居ないので 'query' で選ぶ（理由は run-form.js の show）
+initHandoff({
+  onOpen: (id) => {
+    select(id, 'query');
+    if (store.mode !== 'work') setMode('work');
   },
 });
 onRows(() => {

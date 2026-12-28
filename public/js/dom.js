@@ -144,6 +144,17 @@ export const dom = {
   goalPickMsg: document.getElementById('goal-pick-msg'),
   goalPickOff: document.getElementById('goal-pick-off'),
   goalPickNew: document.getElementById('goal-pick-new'),
+  // 次のセッションへ引き継ぐ窓。handoff.js だけが使う
+  handoff: document.getElementById('handoff'),
+  handoffX: document.getElementById('handoff-close'),
+  handoffFor: document.getElementById('handoff-for'),
+  handoffRoles: document.getElementById('handoff-roles'),
+  handoffText: document.getElementById('handoff-text'),
+  handoffNotes: document.getElementById('handoff-notes'),
+  handoffMsg: document.getElementById('handoff-msg'),
+  handoffShow: document.getElementById('handoff-show'),
+  handoffStart: document.getElementById('handoff-start'),
+  handoffCopy: document.getElementById('handoff-copy'),
   // 横断の数値。usage-tab.js だけが使う
   usageHead: document.getElementById('usage-head'),
   usageNav: document.getElementById('usage-nav'),
