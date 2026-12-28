@@ -257,13 +257,21 @@
       <button class="btn is-lead" id="goals-new" type="button">ゴールを作る</button>
     </div>
     <div class="goals-pane" id="goals" hidden></div>
-    <!-- まとめ役。中身は director-tab.js。秒の数字は毎秒読み上げさせないよう、role="status" の外に置く -->
+    <!-- まとめ役。中身は director-tab.js。読み上げるのは頭の1行（role="status"）だけ -->
     <div class="list-head director-head" id="director-head" hidden>
       <span id="director-msg" role="status" data-tone=""></span>
-      <span id="director-time" aria-hidden="true"></span>
       <button class="btn" id="director-ask" type="button">まとめ役に聞く</button>
     </div>
     <div class="director-pane" id="director" hidden></div>
+    <!-- 待っているあいだの覆い。答えの紙と同じマスに重ねる。毎秒変わる秒数を読み上げさせないよう aria-hidden -->
+    <div class="director-busy" id="director-busy" aria-hidden="true" hidden>
+      <div class="director-busy-card">
+        <span class="director-ring"></span>
+        <p class="director-busy-title">セッションを見て回っています</p>
+        <p class="director-busy-time" id="director-time"></p>
+        <p class="director-busy-note" id="director-note"></p>
+      </div>
+    </div>
     <section class="list-pane" id="list-pane" aria-label="セッション一覧">
       <!-- タブは外した。書庫はモード（.deck の直下）へ出したので、ここに出せるものは
            稼働中の一覧ひとつしか無い。**閉じるボタンはこの帯へ移した。**

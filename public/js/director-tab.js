@@ -21,6 +21,8 @@ import { askDirector } from './director.js';
 let onPick = () => {};
 /** いま画面に組んである答え。まだなら undefined（null は「答えが無い」を組んである） */
 let drawn;
+/** これを過ぎたら「いつもより長い」と言う（ミリ秒）。上限の20本でも 55 秒だった（src/director/index.mjs の実測） */
+const SLOW_MS = 60000;
 /** 待っている秒数を進める時計 */
 let clock = null;
 
@@ -161,27 +163,41 @@ function report(a) {
   return out;
 }
 
-/** 頭の1行。いつの答えか・待っているか・失敗したか */
+/** 字が替わったときだけ入れる（頭の1行は role="status" なので、同じ字を入れ直すと読み直される） */
+function put(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+/** 待っているあいだの字。毎秒呼ぶ。**節点は作り直さない**（輪の回転が頭からやり直しになって、かくつく） */
+function tick() {
+  const ms = Math.max(0, Date.now() - store.director.askingSince);
+  const slow = ms >= SLOW_MS;
+  put(dom.directorTime, `${Math.floor(ms / 1000)}秒`);
+  put(dom.directorNote, slow
+    ? 'いつもより時間がかかっています。\n2分ほどで答えが無ければ、自動で打ち切ります'
+    : '本数が多いと1分ほどかかります。\nほかの画面へ移っても続きます');
+  put(dom.directorMsg, slow ? 'いつもより時間がかかっています' : '見て回っています');
+}
+
+/** 頭の1行と、待っているあいだの覆い。いつの答えか・待っているか・失敗したか */
 function head() {
   const { last, askingSince, error } = store.director;
   const at = last ? new Date(last.at) : null;
   const when = at && `${dayText(at)} ${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} の見立て`;
-  let text = when ?? '';
-  if (askingSince) text = '見て回っています。本数が多いと1分ほどかかります';
-  else if (error) text = when ? `${error}（下は ${when}）` : error;
-  if (dom.directorMsg.textContent !== text) dom.directorMsg.textContent = text;
   dom.directorMsg.dataset.tone = !askingSince && error ? 'bad' : '';
   dom.directorAsk.disabled = Boolean(askingSince);
   dom.directorAsk.textContent = last ? 'もう一度聞く' : 'まとめ役に聞く';
 
-  const tick = () => { dom.directorTime.textContent = `${Math.max(0, Math.floor((Date.now() - store.director.askingSince) / 1000))}秒`; };
+  dom.directorBusy.hidden = !askingSince;
+  dom.director.classList.toggle('is-waiting', Boolean(askingSince));
+  dom.director.setAttribute('aria-busy', String(Boolean(askingSince)));
   if (askingSince) {
     tick();
     clock ??= setInterval(tick, 1000);
   } else {
     clearInterval(clock);
     clock = null;
-    dom.directorTime.textContent = '';
+    put(dom.directorMsg, error ? (when ? `${error}（下は ${when}）` : error) : when ?? '');
   }
 }
 

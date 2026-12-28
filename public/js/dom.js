@@ -115,6 +115,8 @@ export const dom = {
   directorHead: document.getElementById('director-head'),
   directorMsg: document.getElementById('director-msg'),
   directorTime: document.getElementById('director-time'),
+  directorBusy: document.getElementById('director-busy'),
+  directorNote: document.getElementById('director-note'),
   directorAsk: document.getElementById('director-ask'),
   director: document.getElementById('director'),
   directorOpen: document.getElementById('director-open'),
